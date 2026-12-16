@@ -1,0 +1,48 @@
+# CodaAIStems — AI 本地伴奏双轨插件
+
+独立注入 dylib 插件，给现有 Coda（官方 0.1.7 / 0.1.8 或 lanrenwanji 插件合集包）加上 91vrvd 增强版的「本地 AI 分轨 + 双轨播放」：HTDemucs 本地分轨，原唱 / 纯伴奏 / 纯人声 / 跟唱切换，各轨音量可调。不是 IPA 整包，不改宿主源码。
+
+- 文件：`CodaAIStems.dylib`（arm64，iOS 16.2+，未签名）
+- 版本标识：`CodaVer|AIStems|1.0.0`（写在二进制里，供插件收纳将来识别）
+
+## 注入方法
+
+和 lanrenwanji 合集里的其他 dylib 一样注入：
+
+1. 把 `CodaAIStems.dylib` 放进 `Payload/CodaIOS.app/Frameworks/`
+2. 给主程序 `CodaIOS` 加一条 `LC_LOAD_DYLIB`，路径 `@rpath/CodaAIStems.dylib`（可用 lanrenwanji 仓库的 `Scripts/add_load_command` 思路，或任意注入工具如 Sideloadly / TrollStore 的注入功能）
+3. 用自己的证书重签整个包（保留 `PlugIns/` 里的扩展），安装
+
+插件只认主程序可执行名 `CodaIOS`，误注入其他 App 不会触发。
+
+## 开关与入口
+
+- **三指长按**任意界面（约 0.6 秒）打开插件设置页。双指长按是 CodaTweak 的设置手势，本插件用三指避免冲突，两者可共存。
+- 设置页开关默认**关**。关时：没有悬浮按钮、没有任何界面、不下载/不加载模型、不跑分轨；关开关瞬间停双轨、取消分轨、卸载模型。已下载模型与分轨缓存保留。
+- 开后出现可拖动的「伴奏」悬浮按钮（位置记住，避开底栏与灵动岛）：**点按**打开双轨页，**长按**进设置。
+- 开关存 `Documents/CodaPlugins.plist` 的 `AIStemsEnabled` 键，与插件收纳共用同一文件；收纳页清单是硬编码的，本插件暂时不会出现在收纳列表里，将来收纳页可直接接这个键。
+- 模型在设置页「模型管理」里**手动**下载（HTDemucs FP16，约 233 MB，带进度/取消），也可导入本地 `.mlpackage` / `.mlmodelc`。插件不预置、不自动下载任何模型。数据都在 `Documents/CodaAIStems/`，删掉该目录即清干净。
+
+## 当前歌曲与本地文件匹配（限制必读）
+
+纯注入拿不到宿主内部的歌曲 id，只能读系统 Now Playing 信息（歌名/歌手/时长/进度），再在 App 沙盒里按下面顺序找完整本地音频：
+
+1. 离线元数据索引（`Offline/metadata/*/track-<id>.json`，按歌名+歌手+时长匹配出 trackID）→ 流缓存文件（校验大小）或下载文件
+2. `Documents/下载/` 里的可读文件名 `歌手 - 歌名.<ext>`
+3. 私有离线目录里时长唯一匹配的文件
+
+匹配不到时双轨页会明确提示。**常见情况**：一首歌第一次流式播放时，本地只有未下完的 `.part`，没有完整文件——先在 Coda 里**下载这首歌**，或**完整播放一遍**让它缓存完整，再进双轨页分轨。同名同歌手多个版本导致匹配多义时插件不会乱猜，同样按找不到处理。
+
+双轨播放期间主播放器暂停；「切回主播放」会尝试把进度同步回主播放器并恢复播放（定位走 MediaRemote 尽力而为，宿主若忽略定位命令则从暂停处继续）。切歌会自动停掉上一首的双轨。
+
+## 构建
+
+```bash
+make            # 产出 build/CodaAIStems.dylib
+```
+
+编译参数与 lanrenwanji/coda-plugins 的 Makefile 一致：`arm64-apple-ios16.2`、`-dynamiclib`、`install_name @rpath/CodaAIStems.dylib`。
+
+## 来源与许可
+
+分轨/双轨移植自 91vrvd/Coda 增强版（AGPL-3.0，基于 Wow-CaiCai/Coda）；HTDemucs 模型 MIT，CoreML 转换来自 huggingface.co/dexxdean/htdemucs-coreml；注入范式参考 lanrenwanji/coda-plugins。详见 ThirdPartyNotices.md。

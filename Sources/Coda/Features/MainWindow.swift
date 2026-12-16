@@ -599,7 +599,7 @@ struct MainWindow: View {
     private func tabPage<Content: View>(
         _ tab: IOSTab,
         width: CGFloat,
-        @ViewBuilder _ content: () -> Content
+        @ViewBuilder _ content: @escaping () -> Content
     ) -> some View {
         let isShown = pagerTab == tab
         let isVisible = isShown || leavingTab == tab
@@ -631,7 +631,7 @@ struct MainWindow: View {
     private func tabStack<Content: View>(
         _ tab: IOSTab,
         width: CGFloat,
-        @ViewBuilder _ content: () -> Content
+        @ViewBuilder _ content: @escaping () -> Content
     ) -> some View {
         let path = binding(for: tab)
         let scrollSection: SidebarItem = switch tab {

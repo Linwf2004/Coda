@@ -1346,7 +1346,7 @@ public struct IOSMainWindow: View {
     @ViewBuilder
     private func tabStack<Content: View>(
         _ tab: IOSTab,
-        @ViewBuilder _ content: () -> Content
+        @ViewBuilder _ content: @escaping () -> Content
     ) -> some View {
         CompatNavigationStack(path: binding(for: tab),
                               destination: { DestinationPage(destination: $0) }) {
@@ -1363,7 +1363,7 @@ public struct IOSMainWindow: View {
     private func page<Content: View>(
         _ tab: IOSTab,
         width: CGFloat,
-        @ViewBuilder _ content: () -> Content
+        @ViewBuilder _ content: @escaping () -> Content
     ) -> some View {
         let isShown = pagerTab == tab
         let side: CGFloat = Self.order(of: tab) < Self.order(of: pagerTab) ? -1 : 1

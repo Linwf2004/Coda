@@ -334,7 +334,7 @@ struct PlayerSymbolTransition: ViewModifier {
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: symbol)
         } else {
             content
-                .contentTransition(reduceMotion ? .identity : .opacity)
+                .compatContentTransitionOpacity(!reduceMotion)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: symbol)
         }
     }

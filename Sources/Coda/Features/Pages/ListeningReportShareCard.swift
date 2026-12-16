@@ -58,19 +58,7 @@ struct ListeningReportShareSheet: View {
     private func actions(for image: PlatformImage) -> some View {
         let picture = Image(platformImage: image)
         HStack(spacing: Theme.Spacing.control) {
-            #if os(iOS)
-            CompatShareLink(item: image) {
-            #else
-            ShareLink(item: picture, preview: SharePreview(String(localized: "我的听歌报告 · \(label)"), image: picture)) {
-            #endif
-                Label("分享图片", systemImage: "square.and.arrow.up")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(Capsule().fill(Theme.accent))
-                    .foregroundStyle(.white)
-                    .contentShape(Capsule())
-            }
+            shareButton(image: image, picture: picture)
             .buttonStyle(.pressable)
             #if os(macOS)
             Button { save(image) } label: {
@@ -85,6 +73,29 @@ struct ListeningReportShareSheet: View {
             #endif
         }
         .frame(maxWidth: 340)
+    }
+
+    @ViewBuilder
+    private func shareButton(image: PlatformImage, picture: Image) -> some View {
+        #if os(iOS)
+        CompatShareLink(item: image) {
+            shareLabel
+        }
+        #else
+        ShareLink(item: picture, preview: SharePreview(String(localized: "我的听歌报告 · \(label)"), image: picture)) {
+            shareLabel
+        }
+        #endif
+    }
+
+    private var shareLabel: some View {
+        Label("分享图片", systemImage: "square.and.arrow.up")
+            .font(.headline)
+            .frame(maxWidth: .infinity)
+            .frame(height: 50)
+            .background(Capsule().fill(Theme.accent))
+            .foregroundStyle(.white)
+            .contentShape(Capsule())
     }
 
     /// Artwork is fetched first: ImageRenderer draws a single frame and cannot wait for it.

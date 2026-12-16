@@ -200,6 +200,25 @@ extension View {
         }
     }
 
+    /// `contentTransition` is iOS 16+; on iOS 15 content swaps instantly.
+    @ViewBuilder
+    func compatContentTransitionOpacity(_ enabled: Bool = true) -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            contentTransition(enabled ? .opacity : .identity)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func compatContentTransitionNumericText() -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            contentTransition(.numericText())
+        } else {
+            self
+        }
+    }
+
     /// `lineLimit(_:reservesSpace:)` is iOS 16+; iOS 15 just limits lines.
     @ViewBuilder
     func compatLineLimit(_ limit: Int, reservesSpace: Bool) -> some View {

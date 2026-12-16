@@ -123,7 +123,7 @@ struct ListeningReportView: View {
                         .font(.headline)
                         .monospacedDigit()
                         .frame(minWidth: 120)
-                        .contentTransition(.numericText())
+                        .compatContentTransitionNumericText()
                     stepButton("chevron.forward", label: "下一个", enabled: offset > 0) { offset -= 1 }
                     Spacer(minLength: 0)
                     if offset > 0 {
@@ -350,7 +350,7 @@ private struct ListeningReportHero: View {
                 Text("\(report.minutes)")
                     .font(.system(size: 64, weight: .heavy, design: .rounded))
                     .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .compatContentTransitionNumericText()
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                 Text("分钟")

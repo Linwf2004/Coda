@@ -586,7 +586,10 @@ private final class CoverZoomMotion: NSObject, UIGestureRecognizerDelegate {
         guard velocity.y > abs(velocity.x) else { return false }
         let inset = surface.safeAreaInsets
         let height = surface.bounds.height - inset.top - inset.bottom
-        let handleInset = UIDevice.current.userInterfaceIdiom == .pad
+        // iPad and the Duo inner display (both dimensions large) share the
+        // split player's handle inset; phones and the Duo outer display
+        // keep the phone indicator spacing.
+        let handleInset = surface.bounds.width >= 600 && surface.bounds.height >= 600
             ? NowPlayingSplitGeometry.verticalInset(height: height)
             : NowPlayingPresentationMetrics.indicatorTopSpacing
         return pan.location(in: surface).y <= inset.top + handleInset + 44
@@ -814,11 +817,25 @@ public struct IOSMainWindow: View {
     @State private var loginRouter = ActionRouter()
     @Namespace private var nowPlayingTransition
     @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
-    /// A turned iPhone swaps the tab bar for `LandscapeChromeBar`.
+    /// The wide presentation serves iPad and the iPhone Duo inner display
+    /// (regular width and height in a phone-idiom window). The Duo outer
+    /// display and inner Split View panes are compact width and keep the
+    /// phone tab presentation, so opening and closing the device swaps
+    /// presentations while playback and account state carry over.
+    private var usesWideLayout: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad
+            || (horizontalSizeClass == .regular && verticalSizeClass == .regular)
+    }
+
+    /// A turned iPhone swaps the tab bar for `LandscapeChromeBar`. The Duo
+    /// inner display in landscape is regular height, so it never counts.
     private var isPhoneLandscape: Bool {
-        UIDevice.current.userInterfaceIdiom == .phone && verticalSizeClass == .compact
+        UIDevice.current.userInterfaceIdiom == .phone
+            && horizontalSizeClass == .compact
+            && verticalSizeClass == .compact
     }
 
     /// The app's intended scheme, read on this ancestor so the search-active
@@ -997,7 +1014,7 @@ public struct IOSMainWindow: View {
 
     @ViewBuilder
     private var appContent: some View {
-        if UIDevice.current.userInterfaceIdiom == .pad {
+        if usesWideLayout {
             if #available(iOS 26.0, *) {
                 NativeIPadRoot(path: $iPadPath)
             } else {
@@ -1315,7 +1332,7 @@ public struct IOSMainWindow: View {
 
     private func openDestination(_ destination: Destination) {
         player.showNowPlaying = false
-        if UIDevice.current.userInterfaceIdiom == .pad {
+        if usesWideLayout {
             iPadPath.appendIfNotCurrent(destination)
             return
         }

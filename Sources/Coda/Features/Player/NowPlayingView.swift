@@ -48,6 +48,7 @@ struct NowPlayingView: View {
     #if os(iOS)
     @Environment(\.dismissNowPlayingAction) private var dismissNowPlayingAction
     @Environment(\.dismissNowPlayingThenAction) private var dismissNowPlayingThenAction
+    var wideLayout = WideWindowLayout()
     #endif
 
     @Environment(\.accessibilityReduceMotion) private var reducePlayerMotion
@@ -95,7 +96,7 @@ struct NowPlayingView: View {
                 if usesPortraitLayout(size: geo.size) {
                     portraitLayout(size: geo.size)
                 } else {
-                    regularLayout(size: geo.size)
+                    regularLayout(size: geo.size, foldWidth: divisionWidth(geo))
                 }
                 #else
                 if geo.size.width < WindowLayout.singleColumnPlayerWidth {
@@ -121,7 +122,7 @@ struct NowPlayingView: View {
         // The iPad player is an overlay. A preferredColorScheme would escape
         // to the app window, then flip the browsing page when this view exits.
         .environment(\.colorScheme, .dark)
-        .preferredColorScheme(UIDevice.current.userInterfaceIdiom == .pad ? nil : .dark)
+        .preferredColorScheme(wideLayout.isEnabled ? nil : .dark)
         #else
         .environment(\.colorScheme, .dark)
         #endif
@@ -178,7 +179,7 @@ struct NowPlayingView: View {
 
     private func openTrackDestination(_ destination: Destination) {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .pad,
+        if wideLayout.isEnabled,
            player.showNowPlaying,
            let dismissThen = dismissNowPlayingThenAction {
             dismissThen.perform { onOpenDestination(destination) }
@@ -241,7 +242,10 @@ struct NowPlayingView: View {
     }
 
     private var motionCoverEnabled: Bool {
-        UIDevice.current.userInterfaceIdiom == .phone && settings.motionCoverEnabled && !reducePlayerMotion
+        // Phone presentation only: the Duo inner display uses the wide
+        // player, like iPad, without the full-bleed motion cover.
+        UIDevice.current.userInterfaceIdiom == .phone && !wideLayout.isEnabled
+            && settings.motionCoverEnabled && !reducePlayerMotion
     }
 
     /// The artwork page is filled by the motion cover. Until its first frame
@@ -334,13 +338,28 @@ struct NowPlayingView: View {
         #endif
     }
 
-    @ViewBuilder
-    private func regularLayout(size: CGSize) -> some View {
+    /// Width of the active vertical division region (the Duo fold in a
+    /// book-like pose), or 0 when flat or on systems without the API.
+    private func divisionWidth(_ proxy: GeometryProxy) -> CGFloat {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone {
+        if #available(iOS 27.1, *),
+           let fold = proxy.reservedRegions(kind: .division).first,
+           fold.frame.width < fold.frame.height {
+            return fold.frame.width
+        }
+        #endif
+        return 0
+    }
+
+    @ViewBuilder
+    private func regularLayout(size: CGSize, foldWidth: CGFloat = 0) -> some View {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone && !wideLayout.isEnabled {
             phoneRegularLayout(size: size)
         } else {
-            iPadRegularLayout(size: size)
+            // iPad, and the Duo inner display in landscape: cover and
+            // controls on one side of the fold, lyrics on the other.
+            iPadRegularLayout(size: size, foldWidth: foldWidth)
         }
         #else
         desktopRegularLayout(size: size)
@@ -543,7 +562,7 @@ struct NowPlayingView: View {
                 portraitArtworkPageFrame = frame
             }
         }
-        .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34)
+        .padding(.top, wideLayout.isEnabled ? 64 : 34)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
@@ -686,8 +705,12 @@ struct NowPlayingView: View {
     }
 
     private func portraitControlsWidth(availableWidth: CGFloat) -> CGFloat {
-        UIDevice.current.userInterfaceIdiom == .pad
+        #if os(iOS)
+        wideLayout.isEnabled
             ? max(0, availableWidth) : max(0, min(availableWidth - 16, 420))
+        #else
+        max(0, min(availableWidth - 16, 420))
+        #endif
     }
 
     private func portraitPlaybackControls(width: CGFloat, allowsArtwork: Bool,
@@ -872,7 +895,22 @@ struct NowPlayingView: View {
         }
     }
 
-    private func iPadRegularLayout(size: CGSize) -> some View {
+    /// Extra leading room for the lyrics panel in the split player. On
+    /// iPad and Mac this is a small visual gutter; on the Duo inner
+    /// display it also keeps lyric text off the center fold.
+    private func foldGutter(foldWidth: CGFloat) -> CGFloat {
+        #if os(iOS)
+        // Flat, the division is inactive and reports no width; keep a
+        // standing gutter so lyrics never sit on the crease. Partly
+        // folded, clear the reported division band as well.
+        wideLayout.isEnabled && UIDevice.current.userInterfaceIdiom == .phone
+            ? max(44, foldWidth) : 12
+        #else
+        12
+        #endif
+    }
+
+    private func iPadRegularLayout(size: CGSize, foldWidth: CGFloat = 0) -> some View {
         #if os(macOS)
         let allowsHidingVolume = true
         #else
@@ -892,6 +930,10 @@ struct NowPlayingView: View {
                 playbackContentPanel
                     .environment(\.nowPlayingFlushPanelEdges, true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    // Keep lyrics clear of the Duo fold: the split halves
+                    // meet at the center, where the hinge sits when the
+                    // inner display is partly folded.
+                    .padding(.leading, foldGutter(foldWidth: foldWidth))
                 HStack {
                     Spacer(minLength: 0)
                     splitLyricsAnnotationButtons

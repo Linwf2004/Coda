@@ -25,13 +25,36 @@ extension EnvironmentValues {
     }
 }
 
+/// A wide window: every iPad window, plus the iPhone Duo inner display,
+/// which is a phone-idiom window with regular width and height. The Duo
+/// outer display (compact width) and an inner Split View pane (compact
+/// width) are not wide, so they keep the phone presentation. A regular
+/// iPhone in landscape is regular width but compact height, so it is not
+/// wide either and keeps its landscape phone layout.
+struct WideWindowLayout: DynamicProperty {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    var isEnabled: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+            || (horizontalSizeClass == .regular && verticalSizeClass == .regular)
+        #else
+        horizontalSizeClass == .regular && verticalSizeClass == .regular
+        #endif
+    }
+}
+
 /// The phone presentation is shared by iPhone and every compact app window.
+/// On the iPhone Duo inner display the window is wide, so pages use the
+/// wide presentation there even though the device idiom is phone.
 struct PhonePageLayout: DynamicProperty {
     var contentInset: CGFloat { isEnabled ? Theme.Spacing.phonePage : Theme.Layout.contentInset }
     @Environment(\.compactWindowLayout) private var compactWindowLayout
+    var wideLayout = WideWindowLayout()
     var isEnabled: Bool {
         #if os(iOS)
-        UIDevice.current.userInterfaceIdiom == .phone || compactWindowLayout
+        compactWindowLayout
+            || (UIDevice.current.userInterfaceIdiom == .phone && !wideLayout.isEnabled)
         #else
         compactWindowLayout
         #endif

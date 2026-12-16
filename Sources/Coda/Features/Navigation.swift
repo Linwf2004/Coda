@@ -343,17 +343,9 @@ extension View {
         #endif
     }
 
-    @ViewBuilder
     fileprivate func iPadDestinationBackButton() -> some View {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            safeAreaInset(edge: .top, alignment: .leading, spacing: 12) {
-                IPadDestinationBackButton()
-                    .padding(.leading, 20)
-            }
-        } else {
-            self
-        }
+        modifier(WideDestinationBackButton())
         #else
         self
         #endif
@@ -369,11 +361,7 @@ extension View {
     @ViewBuilder
     func playerContentInset() -> some View {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            modifier(IPadPlayerContentInset())
-        } else {
-            self
-        }
+        modifier(WidePlayerContentInset())
         #else
         // The macOS floating bar and legacy iPhone chrome use explicit trailing
         // PlayerClearanceSpacer content instead.
@@ -388,13 +376,45 @@ extension View {
 }
 
 #if os(iOS)
+/// Wide windows (iPad, iPhone Duo inner display) get their own back button
+/// over the floating chrome; compact windows keep the navigation bar's.
+private struct WideDestinationBackButton: ViewModifier {
+    var wideLayout = WideWindowLayout()
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if wideLayout.isEnabled {
+            content.safeAreaInset(edge: .top, alignment: .leading, spacing: 12) {
+                IPadDestinationBackButton()
+                    .padding(.leading, 20)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct WidePlayerContentInset: ViewModifier {
+    var wideLayout = WideWindowLayout()
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if wideLayout.isEnabled {
+            content.modifier(IPadPlayerContentInset())
+        } else {
+            content
+        }
+    }
+}
+
 private struct PageHeaderTopPadding: ViewModifier {
     var phoneLayout = PhonePageLayout()
+    var wideLayout = WideWindowLayout()
     let defaultPadding: CGFloat
     @Environment(\.iPadChrome) private var chrome
 
     func body(content: Content) -> some View {
-        content.padding(.top, UIDevice.current.userInterfaceIdiom == .pad && !phoneLayout.isEnabled && chrome == .legacy
+        content.padding(.top, wideLayout.isEnabled && !phoneLayout.isEnabled && chrome == .legacy
                         ? 0 : defaultPadding)
     }
 }
@@ -419,10 +439,11 @@ private struct IPadPlayerContentInset: ViewModifier {
 private struct NativeIPadWideTopClearance: ViewModifier {
     @Environment(\.compactWindowLayout) private var compactWindowLayout
     @Environment(\.iPadChrome) private var chrome
+    var wideLayout = WideWindowLayout()
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if UIDevice.current.userInterfaceIdiom == .pad, chrome == .native, !compactWindowLayout {
+        if wideLayout.isEnabled, chrome == .native, !compactWindowLayout {
             content.safeAreaInset(edge: .top, spacing: 0) {
                 Color.clear.frame(height: 56)
             }
@@ -440,10 +461,11 @@ private struct LegacyIPadContentClearance: ViewModifier {
     @Environment(\.iPadChrome) private var chrome
     @Environment(\.legacyIPadSystemInsets) private var systemInsets
     @Environment(\.legacyIPadKeyboardOverlap) private var keyboardOverlap
+    var wideLayout = WideWindowLayout()
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if UIDevice.current.userInterfaceIdiom == .pad, chrome == .legacy, !compactWindowLayout {
+        if wideLayout.isEnabled, chrome == .legacy, !compactWindowLayout {
             content
                 .environment(\.musicLibraryContentWidth, geometry.layout.width)
                 // Safe-area insets, not padding: padding ends the scroll
@@ -681,6 +703,7 @@ final class PlayerChromeState: ObservableObject {
 /// floating player bar.
 struct PlayerClearanceSpacer: View {
     @Environment(\.compactWindowLayout) private var compactWindowLayout
+    var wideLayout = WideWindowLayout()
     @ObservedObject private var player = PlayerChromeState.shared
 
     var body: some View {
@@ -688,7 +711,7 @@ struct PlayerClearanceSpacer: View {
             Color.clear.frame(height: Theme.Layout.scrollBreathingMargin)
         } else {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .pad {
+        if wideLayout.isEnabled {
             Color.clear.frame(height: Theme.Layout.scrollBreathingMargin)
         } else if #available(iOS 26.0, *) {
             // On iOS 26+, the native TabView bottom accessory automatically

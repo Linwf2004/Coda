@@ -327,6 +327,7 @@ final class SearchSession: ObservableObject {
 
 struct SearchView: View {
     private var phoneLayout = PhonePageLayout()
+    private var wideLayout = WideWindowLayout()
     @StateObject private var session: SearchSession
     @ObservedObject private var mode = AggregateMode.shared
     @EnvironmentObject private var account: AccountStore
@@ -453,7 +454,7 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 #if os(iOS)
                 AppTabRootTitleHeader(pageGapBelow: Theme.Spacing.section + 8)
-                if UIDevice.current.userInterfaceIdiom == .pad || phoneLayout.isEnabled {
+                if wideLayout.isEnabled || phoneLayout.isEnabled {
                     inlineSearchField
                         .padding(.horizontal, phoneLayout.contentInset)
                         .pageHeaderTopPadding(8)

@@ -27,9 +27,10 @@ extension View {
 }
 
 private struct PageFormRows: ViewModifier {
+    var wideLayout = WideWindowLayout()
     func body(content: Content) -> some View {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .pad {
+        if wideLayout.isEnabled {
             content.listRowBackground(Color(uiColor: .secondarySystemBackground))
         } else {
             content
@@ -41,9 +42,10 @@ private struct PageFormRows: ViewModifier {
 }
 
 private struct PageFormStyleModifier: ViewModifier {
+    var wideLayout = WideWindowLayout()
     func body(content: Content) -> some View {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .pad {
+        if wideLayout.isEnabled {
             content
                 .formStyle(.grouped)
                 .scrollContentBackground(.hidden)

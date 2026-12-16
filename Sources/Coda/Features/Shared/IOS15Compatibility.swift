@@ -704,3 +704,4 @@ func compatRenderPlatformImage<Content: View>(_ content: Content, scale: CGFloat
 // Build retrigger note: xcode-27 runner acquisition failed twice on
 // 2026-12-16 (runs #4 attempt 1 and #5); no code change in this commit.
 // Retrigger: run #7 also failed to acquire an xcode-27 runner.
+// Retrigger: run #9 also failed to acquire an xcode-27 runner.

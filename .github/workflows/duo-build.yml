@@ -1,0 +1,76 @@
+name: iPhone Duo IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Sources/**"
+      - "ios/**"
+      - "Package.swift"
+      - ".github/workflows/duo-build.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: duo-build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+  VERSION: "0.1.7"
+  BUILD_NUMBER: "103"
+  RELEASE_TAG: "duo-0.1.7-1"
+
+jobs:
+  build-ipa:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check pinned Xcode
+        run: |
+          [ -d "$DEVELOPER_DIR" ] || { echo "Pinned Xcode not on this runner: $DEVELOPER_DIR" >&2; ls /Applications | grep -i xcode >&2; exit 1; }
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Build unsigned iOS IPA
+        run: |
+          xcodebuild -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ios-dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            build
+          APP="$RUNNER_TEMP/ios-dd/Build/Products/Release-iphoneos/CodaIOS.app"
+          /usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"
+          SDK="$(/usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$APP/Info.plist")"
+          [ "$SDK" = "iphoneos27.1" ] || { echo "Expected iphoneos27.1 SDK, got $SDK" >&2; exit 1; }
+          mkdir -p dist "$RUNNER_TEMP/payload/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/payload/Payload/"
+          (cd "$RUNNER_TEMP/payload" && zip -qry "$GITHUB_WORKSPACE/dist/Coda-iOS-$VERSION-duo.ipa" Payload)
+          ls -lh dist/
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          Coda 0.1.7 with iPhone Duo adaptation, built with Xcode 27.1 (iOS 27.1 SDK).
+
+          - Inner display fills edge to edge and uses the wide layout; outer display and inner Split View keep the phone layout.
+          - Now Playing uses the split cover/lyrics layout on the inner display, with lyrics kept clear of the fold.
+          - Based on the public 0.1.7 source; it does not include the unpublished 0.1.8-beta1 changes.
+          - Unsigned IPA: install with AltStore, SideStore, Gnoix or another sideloading tool.
+          NOTES
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release delete "$RELEASE_TAG" --yes --cleanup-tag
+          fi
+          gh release create "$RELEASE_TAG" \
+            --title "Coda $VERSION iPhone Duo" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            "dist/Coda-iOS-$VERSION-duo.ipa"

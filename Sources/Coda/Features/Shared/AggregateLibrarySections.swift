@@ -82,7 +82,7 @@ struct PlatformPlaylistsView: View {
                 } else {
                     CardGrid {
                         ForEach(playlists) { playlist in
-                            NavigationLink(value: Destination.playlist(playlist.id)) {
+                            CompatNavigationLink(value: Destination.playlist(playlist.id)) {
                                 PlaylistCoverCard(playlist: playlist, badge: provider,
                                                   badgeLabel: String(localized: "\(playlist.trackCount) 首"))
                             }
@@ -592,7 +592,7 @@ private struct LibraryPlaylistOrderSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        CompatSheetNavigationStack {
             List {
                 Section {
                     ForEach(entries) { row($0) }

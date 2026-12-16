@@ -1,12 +1,29 @@
 import SwiftUI
 
+@available(iOS 16.0, macOS 13.0, *)
 struct PlaylistSearchActionKey: LayoutValueKey {
     static let defaultValue = false
 }
 
 /// Fill one horizontal bar. Text controls share the available width while
 /// icon-only actions retain a compact hit target; search participates in the row.
-struct PlaylistActionLayout: Layout {
+/// iOS 15 has no Layout protocol, so it falls back to a plain HStack.
+struct PlaylistActionLayout<Content: View>: View {
+    var spacing: CGFloat
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            PlaylistActionLayoutImpl(spacing: spacing) { content() }
+        } else {
+            HStack(spacing: spacing) { content() }
+                .frame(height: 44)
+        }
+    }
+}
+
+@available(iOS 16.0, macOS 13.0, *)
+private struct PlaylistActionLayoutImpl: Layout {
     var spacing: CGFloat
 
     private func frames(width: CGFloat, subviews: Subviews) -> [CGRect] {
@@ -285,7 +302,7 @@ struct PlaylistDetailView: View {
         .musicLibraryNavigationTitle(displayedDetail?.name ?? String(localized: "歌单"), enabled: true)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .scrollDismissesKeyboard(.interactively)
+        .compatScrollDismissesKeyboardInteractively()
         #endif
     }
 
@@ -391,7 +408,7 @@ struct PlaylistDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             #if os(iOS)
-            .presentationDetents([.medium, .large])
+            .compatPresentationDetentsMediumLarge()
             #endif
         }
         .accessibilityLabel("更多操作")

@@ -668,7 +668,7 @@ struct AccountDetailsView: View {
     }
 
     private var rankingHeader: some View {
-        ViewThatFits(in: .horizontal) {
+        CompatViewThatFits(in: .horizontal) {
             HStack(spacing: Theme.Spacing.component) {
                 SectionHeader(title: "听歌排行", action: accountModuleAction(.playRanking))
                     .fixedSize(horizontal: true, vertical: false)

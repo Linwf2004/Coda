@@ -68,7 +68,7 @@ struct PlaybackSourcePicker: View {
     }
 
     var body: some View {
-        NavigationStack {
+        CompatSheetNavigationStack {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 3) {

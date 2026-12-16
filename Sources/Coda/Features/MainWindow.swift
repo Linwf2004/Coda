@@ -639,7 +639,7 @@ struct MainWindow: View {
         case .search: .search
         case .library: .account
         }
-        return NavigationStack(path: path) {
+        return CompatNavigationStack(path: path, destination: { DestinationPage(destination: $0) }) {
             content()
                 .desktopContentClearance()
                 .legacyIPadContentClearance(geometry: mainColumnGeometry)

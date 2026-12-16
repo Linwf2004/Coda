@@ -314,7 +314,7 @@ struct PluginApprovalView: View {
     private var keepsApproval: Bool { replacing?.approvedDigest != nil }
 
     var body: some View {
-        NavigationStack {
+        CompatSheetNavigationStack {
             Form {
                 Group {
                     Section {
@@ -328,7 +328,7 @@ struct PluginApprovalView: View {
                             }
                         }
                         if let replacing {
-                            LabeledContent("更新", value: "\(replacing.manifest.version) → \(manifest.version)")
+                            CompatLabeledContent("更新", value: "\(replacing.manifest.version) → \(manifest.version)")
                         }
                         if case .install(let origin) = mode {
                             Text(origin.title).font(Theme.Typography.caption).foregroundStyle(.secondary)
@@ -380,9 +380,9 @@ struct PluginApprovalView: View {
                     }
 
                     Section {
-                        LabeledContent("签名", value: signatureText)
+                        CompatLabeledContent("签名", value: signatureText)
                         Text("SHA-256 \(digest)")
-                            .font(.system(.caption2, design: .monospaced))
+                            .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                     } footer: {
@@ -514,8 +514,8 @@ struct PluginDetailView: View {
         Form {
             Group {
                 Section {
-                    LabeledContent("版本", value: plugin.manifest.version)
-                    if let author = plugin.manifest.author { LabeledContent("作者", value: author) }
+                    CompatLabeledContent("版本", value: plugin.manifest.version)
+                    if let author = plugin.manifest.author { CompatLabeledContent("作者", value: author) }
                     if let description = plugin.manifest.description?.localized, !description.isEmpty {
                         Text(description).font(Theme.Typography.caption)
                     }
@@ -584,9 +584,9 @@ struct PluginDetailView: View {
 
                 Section("来源") {
                     Text(plugin.origin.title).font(Theme.Typography.caption)
-                    LabeledContent("签名", value: signatureText(plugin))
+                    CompatLabeledContent("签名", value: signatureText(plugin))
                     Text("SHA-256 \(plugin.digest)")
-                        .font(.system(.caption2, design: .monospaced))
+                        .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                     if let repository = plugin.manifest.repository, let url = URL(string: repository) {
@@ -782,7 +782,7 @@ private struct PluginLogSection: View {
                         .font(Theme.Typography.caption)
                         .foregroundStyle(entry.level == "error" ? .red : entry.level == "warn" ? .orange : .secondary)
                     Text(entry.message)
-                        .font(.system(.caption, design: .monospaced))
+                        .font(.system(size: 12, design: .monospaced))
                         .textSelection(.enabled)
                         .lineLimit(6)
                 }

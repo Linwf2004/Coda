@@ -29,7 +29,7 @@ struct HomeBrowseView: View {
                     switch kind {
                     case .albums:
                         ForEach(albums) { album in
-                            NavigationLink(value: Destination.album(album.id)) {
+                            CompatNavigationLink(value: Destination.album(album.id)) {
                                 CoverCardBody(coverURL: album.picUrl?.resizedImageURL(384),
                                               title: album.name, subtitle: album.artistName) {
                                     Task {
@@ -44,7 +44,7 @@ struct HomeBrowseView: View {
                         }
                     case .artists:
                         ForEach(artists) { artist in
-                            NavigationLink(value: Destination.artist(artist.id)) {
+                            CompatNavigationLink(value: Destination.artist(artist.id)) {
                                 VStack(spacing: Theme.Spacing.small) {
                                     CachedAsyncImage(url: artist.picUrl?.resizedImageURL(384))
                                         .aspectRatio(1, contentMode: .fit)

@@ -1744,7 +1744,7 @@ struct NowPlayingTrackMoreMenu: View {
         } label: { Label("前往歌手", systemImage: "music.mic") }
         Divider()
         if let url = track.musicShareURL {
-            ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
+            CompatShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
         }
         TrackDownloadActions(track: track, showsIcons: true)
     }

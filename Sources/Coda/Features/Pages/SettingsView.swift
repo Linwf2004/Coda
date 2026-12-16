@@ -106,7 +106,7 @@ struct SettingsPageLink<Status: View>: View {
     @ViewBuilder var status: Status
 
     var body: some View {
-        NavigationLink(value: Destination.settings(page)) {
+        CompatNavigationLink(value: Destination.settings(page)) {
             HStack {
                 Label(title, systemImage: systemImage)
                 Spacer()

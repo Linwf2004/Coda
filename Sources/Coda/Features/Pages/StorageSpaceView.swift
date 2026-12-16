@@ -16,7 +16,7 @@ struct StorageSpaceSections: View {
             Section {
                 VStack(alignment: .leading, spacing: Theme.Spacing.control) {
                     if let capacity = model.snapshot?.device {
-                        ViewThatFits(in: .horizontal) {
+                        CompatViewThatFits(in: .horizontal) {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(deviceName).font(Theme.Typography.cardTitle)
                                 Spacer()
@@ -36,7 +36,7 @@ struct StorageSpaceSections: View {
                 }
                 .padding(.vertical, Theme.Spacing.tight)
 
-                LabeledContent {
+                CompatLabeledContent {
                     Text(model.snapshot.map { format($0.appBytes) } ?? "—")
                         .font(Theme.Typography.body.weight(.semibold)).monospacedDigit()
                 } label: {

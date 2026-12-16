@@ -779,7 +779,7 @@ private struct CoverFlowSystemOverlayModifier: ViewModifier {
         if hides {
             content
                 .statusBarHidden()
-                .persistentSystemOverlays(.hidden)
+                .compatPersistentSystemOverlaysHidden()
         } else {
             content
         }

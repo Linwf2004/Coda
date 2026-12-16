@@ -63,7 +63,7 @@ struct SongCollectionSplitPage<Sidebar: View, Content: View>: View {
                 }
             }
             #if os(iOS)
-            .scrollDismissesKeyboard(.interactively)
+            .compatScrollDismissesKeyboardInteractively()
             #endif
         } else {
             GeometryReader { geometry in
@@ -93,7 +93,7 @@ struct SongCollectionSplitPage<Sidebar: View, Content: View>: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     #if os(iOS)
-                    .scrollDismissesKeyboard(.interactively)
+                    .compatScrollDismissesKeyboardInteractively()
                     #endif
                     .environment(\.musicLibraryContentWidth, rightWidth)
                     .frame(width: rightWidth, height: geometry.size.height, alignment: .top)

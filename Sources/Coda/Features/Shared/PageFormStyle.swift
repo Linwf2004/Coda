@@ -48,7 +48,7 @@ private struct PageFormStyleModifier: ViewModifier {
         if wideLayout.isEnabled {
             content
                 .formStyle(.grouped)
-                .scrollContentBackground(.hidden)
+                .compatScrollContentBackgroundHidden()
         } else {
             content.formStyle(.grouped)
         }

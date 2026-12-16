@@ -612,7 +612,7 @@ struct TrackRow: View {
             ToastCenter.shared.show(String(localized: "链接已复制"))
         }
         if let url = track.musicShareURL {
-            ShareLink(item: url) {
+            CompatShareLink(item: url) {
                 Text("分享")
             }
         }
@@ -1088,8 +1088,8 @@ struct AddToPlaylistSheet: View {
     var body: some View {
         sheetContent
             #if os(iOS)
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+            .compatPresentationDetentsMediumLarge()
+            .compatPresentationDragIndicatorVisible()
             #endif
     }
 

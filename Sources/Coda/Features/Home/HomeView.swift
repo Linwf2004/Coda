@@ -349,7 +349,7 @@ struct CoverCardBody: View {
 
             Text(title)
                 .font(Theme.Typography.body.weight(.medium))
-                .lineLimit(2, reservesSpace: reservesTitleSpace)
+                .compatLineLimit(2, reservesSpace: reservesTitleSpace)
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
                 .foregroundStyle(.primary)
@@ -426,7 +426,7 @@ struct HomeToplistsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: HomeLayout.headerSpacing) {
-            NavigationLink(value: Destination.toplists) {
+            CompatNavigationLink(value: Destination.toplists) {
                 HStack(spacing: Theme.Spacing.small) {
                     Text("排行榜").font(Theme.Typography.sectionTitle.bold())
                     DisclosureChevron()

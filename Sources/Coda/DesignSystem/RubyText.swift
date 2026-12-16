@@ -205,7 +205,23 @@ struct RubyText: View, Animatable {
         )
         let attributed = RubyAttributedString.make(segments, style: style, alphas: alphas)
 
-        return RubyTextLayout(attributed: attributed) {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            return AnyView(RubyTextLayout(attributed: attributed) {
+                rubyCanvas(attributed)
+            })
+        }
+        // iOS 15 has no Layout protocol: measure with the same fitted size
+        // the layout used, against the width the parent offers.
+        return AnyView(GeometryReader { proxy in
+            let fitted = RubyAttributedString.fittedSize(attributed, width: proxy.size.width)
+            rubyCanvas(attributed)
+                .frame(width: proxy.size.width, height: ceil(fitted.height))
+        }
+        .frame(height: ceil(RubyAttributedString.fittedSize(
+            attributed, width: .greatestFiniteMagnitude).height)))
+    }
+
+    private func rubyCanvas(_ attributed: NSAttributedString) -> some View {
             Canvas(rendersAsynchronously: false) { context, canvasSize in
                 context.withCGContext { cgContext in
                     cgContext.saveGState()
@@ -221,7 +237,6 @@ struct RubyText: View, Animatable {
                     cgContext.restoreGState()
                 }
             }
-        }
     }
 }
 
@@ -232,6 +247,7 @@ private final class AttributedBox: @unchecked Sendable {
     init(_ string: NSAttributedString) { self.string = string }
 }
 
+@available(iOS 16.0, macOS 13.0, *)
 private struct RubyTextLayout: Layout {
     private let box: AttributedBox
 

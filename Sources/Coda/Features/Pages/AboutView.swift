@@ -11,12 +11,12 @@ struct AboutSections: View {
             AboutHeader(info: info)
 
             Group {
-                LabeledContent { Text(info.version) } label: { Label("版本", systemImage: "number") }
-                LabeledContent { Text(info.build) } label: { Label("构建号", systemImage: "hammer") }
+                CompatLabeledContent { Text(info.version) } label: { Label("版本", systemImage: "number") }
+                CompatLabeledContent { Text(info.build) } label: { Label("构建号", systemImage: "hammer") }
                 if let commit = info.commit {
-                    LabeledContent { Text(commit) } label: { Label("提交", systemImage: "arrow.triangle.branch") }
+                    CompatLabeledContent { Text(commit) } label: { Label("提交", systemImage: "arrow.triangle.branch") }
                 }
-                LabeledContent { Text(info.developer) } label: { Label("开发者", systemImage: "person") }
+                CompatLabeledContent { Text(info.developer) } label: { Label("开发者", systemImage: "person") }
             }
             .textSelection(.enabled)
 
@@ -39,7 +39,7 @@ struct AboutSections: View {
                 AboutLinkRow(title: "版本发布", systemImage: "shippingbox", detail: nil, url: url)
             }
 
-            NavigationLink(value: Destination.settings(.licenses)) {
+            CompatNavigationLink(value: Destination.settings(.licenses)) {
                 Label("开源许可与致谢", systemImage: "doc.text")
             }
             .pageFormNavigationRow()
@@ -287,10 +287,10 @@ private struct LegalDocumentSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        CompatSheetNavigationStack {
             ScrollView {
                 Text(verbatim: document.text ?? "")
-                    .font(.system(.footnote, design: .monospaced))
+                    .font(.system(size: 13, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()

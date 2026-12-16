@@ -64,7 +64,7 @@ struct DailySongsView: View {
                                      enabled: trackLayout.usesPanel)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .scrollDismissesKeyboard(.interactively)
+        .compatScrollDismissesKeyboardInteractively()
         #endif
         .panelRefresh(key: "daily") { await load(force: $0, afresh: $0) }
         .safeAreaInset(edge: .top) {

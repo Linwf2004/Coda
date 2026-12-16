@@ -158,7 +158,7 @@ private struct RunLogRow: View {
             .font(.caption2)
             .foregroundStyle(.secondary)
             Text(entry.message)
-                .font(.system(.caption, design: .monospaced))
+                .font(.system(size: 12, design: .monospaced))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .textSelection(.enabled)

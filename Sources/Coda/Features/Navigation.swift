@@ -189,8 +189,19 @@ extension Array where Element == Destination {
     }
 }
 
-/// Registers all shared navigation destinations on a stack.
+/// Destinations are registered by CompatNavigationStack itself (through
+/// navigationDestination on iOS 16+, its link chain on iOS 15), so this
+/// modifier is now a pass-through kept for call-site compatibility.
 struct DestinationsModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+    }
+}
+
+/// A pushed destination page, shared by navigationDestination (iOS 16+)
+/// and the iOS 15 NavigationView link chain.
+struct DestinationPage: View {
+    let destination: Destination
     @Environment(\.compactWindowLayout) private var compactWindowLayout
     @EnvironmentObject private var account: AccountStore
     #if os(iOS)
@@ -199,20 +210,18 @@ struct DestinationsModifier: ViewModifier {
     @Environment(\.iPadChrome) private var iPadChrome
     #endif
 
-    func body(content: Content) -> some View {
-        content.navigationDestination(for: Destination.self) { destination in
-            ReplaceableDestination(destination: destination) { shown in
-                sizedDestinationView(for: shown)
-                    #if os(iOS)
-                    .environment(\.sceneScrollPage, .init(section: scrollPage?.section ?? .home,
-                                                        path: [shown]))
-                    #endif
-            }
-            .id(destination)
-            .environment(\.pushedDestination, destination)
-            .playerContentInset()
-            .appNavigationBarBackground()
+    var body: some View {
+        ReplaceableDestination(destination: destination) { shown in
+            sizedDestinationView(for: shown)
+                #if os(iOS)
+                .environment(\.sceneScrollPage, .init(section: scrollPage?.section ?? .home,
+                                                    path: [shown]))
+                #endif
         }
+        .id(destination)
+        .environment(\.pushedDestination, destination)
+        .playerContentInset()
+        .appNavigationBarBackground()
     }
 
     @ViewBuilder

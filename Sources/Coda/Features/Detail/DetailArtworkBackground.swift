@@ -220,7 +220,7 @@ private struct LegacyBarColorScheme: ViewModifier {
         if #available(iOS 26.0, *) {
             content
         } else {
-            content.toolbarColorScheme(scheme, for: .navigationBar, .tabBar)
+            content.compatToolbarColorScheme(scheme)
         }
     }
 }

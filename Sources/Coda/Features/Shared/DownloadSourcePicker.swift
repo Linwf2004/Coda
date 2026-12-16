@@ -21,7 +21,7 @@ struct DownloadSourcePicker: View {
     }
 
     var body: some View {
-        NavigationStack {
+        CompatSheetNavigationStack {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 3) {
@@ -32,7 +32,7 @@ struct DownloadSourcePicker: View {
                 }
                 Section {
                     Button { download(quality: settings.preferredDownloadQuality) } label: {
-                        LabeledContent("自动选择音源", value: settings.preferredDownloadQuality.displayName)
+                        CompatLabeledContent("自动选择音源", value: settings.preferredDownloadQuality.displayName)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

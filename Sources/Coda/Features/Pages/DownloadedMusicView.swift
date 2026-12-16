@@ -160,7 +160,7 @@ struct DownloadedMusicView: View {
     }
 
     private func header(tracks: [Track]) -> some View {
-        ViewThatFits(in: .horizontal) {
+        CompatViewThatFits(in: .horizontal) {
             HStack(spacing: Theme.Spacing.small) {
                 songCount(tracks: tracks)
                 Spacer(minLength: 12)
@@ -168,7 +168,7 @@ struct DownloadedMusicView: View {
             }
             VStack(alignment: .leading, spacing: Theme.Spacing.control) {
                 songCount(tracks: tracks)
-                ViewThatFits(in: .horizontal) {
+                CompatViewThatFits(in: .horizontal) {
                     actionRow(tracks: tracks)
                     VStack(alignment: .leading, spacing: Theme.Spacing.small) {
                         downloadQueueButton

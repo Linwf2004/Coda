@@ -13,7 +13,7 @@ struct ListeningReportShareSheet: View {
     @State private var rendered: PlatformImage?
 
     var body: some View {
-        NavigationStack {
+        CompatSheetNavigationStack {
             VStack(spacing: Theme.Spacing.group) {
                 Group {
                     if let rendered {
@@ -58,7 +58,11 @@ struct ListeningReportShareSheet: View {
     private func actions(for image: PlatformImage) -> some View {
         let picture = Image(platformImage: image)
         HStack(spacing: Theme.Spacing.control) {
+            #if os(iOS)
+            CompatShareLink(item: image) {
+            #else
             ShareLink(item: picture, preview: SharePreview(String(localized: "我的听歌报告 · \(label)"), image: picture)) {
+            #endif
                 Label("分享图片", systemImage: "square.and.arrow.up")
                     .font(.headline)
                     .frame(maxWidth: .infinity)

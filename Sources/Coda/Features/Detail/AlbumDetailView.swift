@@ -107,7 +107,7 @@ struct AlbumDetailView: View {
 
                             ProfileDetailCoverShelf(itemCount: otherAlbums.count, resetKey: albumID, loading: otherAlbumLoading) { visibleCount in
                                 ForEach(otherAlbums.prefix(visibleCount)) { item in
-                                    NavigationLink(value: Destination.album(item.id)) {
+                                    CompatNavigationLink(value: Destination.album(item.id)) {
                                         CoverCardBody(coverURL: item.picUrl?.resizedImageURL(384),
                                                       title: item.name,
                                                       subtitle: Formatters.date(fromMS: item.publishTime))
@@ -234,7 +234,7 @@ struct AlbumDetailView: View {
             ) {
                 Menu {
                     if let artist = album.artist {
-                        NavigationLink(value: Destination.artist(artist.id)) {
+                        CompatNavigationLink(value: Destination.artist(artist.id)) {
                             Label("查看歌手", systemImage: "person.fill")
                         }
                     }
@@ -253,7 +253,7 @@ struct AlbumDetailView: View {
             }
         }
         .sheet(isPresented: $showFullDescription) {
-            NavigationStack {
+            CompatSheetNavigationStack {
                 ScenePreservingScrollView {
                     Text(album.description ?? "").padding(Theme.Spacing.phonePage)
                 }

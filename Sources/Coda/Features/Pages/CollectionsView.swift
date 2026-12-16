@@ -346,21 +346,21 @@ struct LibrarySectionView: View {
                         switch section {
                         case .createdPlaylists, .subscribedPlaylists:
                             ForEach(playlists) { playlist in
-                                NavigationLink(value: Destination.playlist(playlist.id)) {
+                                CompatNavigationLink(value: Destination.playlist(playlist.id)) {
                                     PlaylistCoverCard(playlist: playlist, badge: account.provider,
                                                       badgeLabel: String(localized: "\(playlist.trackCount) 首"))
                                 }.buttonStyle(.interactiveCard)
                             }
                         case .albums:
                             ForEach(account.likedAlbums) { album in
-                                NavigationLink(value: Destination.album(album.id)) {
+                                CompatNavigationLink(value: Destination.album(album.id)) {
                                     CoverCardBody(coverURL: album.picUrl?.resizedImageURL(384),
                                                   title: album.name, subtitle: album.artistName)
                                 }.buttonStyle(.interactiveCard)
                             }
                         case .artists:
                             ForEach(account.likedArtists) { artist in
-                                NavigationLink(value: Destination.artist(artist.id)) {
+                                CompatNavigationLink(value: Destination.artist(artist.id)) {
                                     ProfileDetailArtistCardBody(artist: artist)
                                 }.buttonStyle(.interactiveCard)
                             }

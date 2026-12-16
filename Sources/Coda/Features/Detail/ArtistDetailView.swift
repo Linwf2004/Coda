@@ -115,7 +115,7 @@ struct ArtistDetailView: View {
                 .padding(.horizontal, layout.contentInset)
             ProfileDetailCoverShelf(itemCount: similar.count, resetKey: similar.first?.id) { visibleCount in
                 ForEach(similar.prefix(visibleCount)) { sim in
-                    NavigationLink(value: Destination.artist(sim.id)) {
+                    CompatNavigationLink(value: Destination.artist(sim.id)) {
                         ProfileDetailArtistCardBody(artist: sim)
                     }
                     .buttonStyle(.interactiveCard)
@@ -257,7 +257,7 @@ struct ArtistDetailView: View {
         }
     }
     private func albumCard(_ album: AlbumSummary) -> some View {
-        NavigationLink(value: Destination.album(album.id)) {
+        CompatNavigationLink(value: Destination.album(album.id)) {
             CoverCardBody(
                 coverURL: album.picUrl?.resizedImageURL(384),
                 title: album.name,
@@ -330,13 +330,13 @@ struct ArtistSectionView: View {
                     CardGrid {
                         if section == .similar {
                             ForEach(artists) { artist in
-                                NavigationLink(value: Destination.artist(artist.id)) {
+                                CompatNavigationLink(value: Destination.artist(artist.id)) {
                                     ProfileDetailArtistCardBody(artist: artist)
                                 }.buttonStyle(.interactiveCard)
                             }
                         } else {
                             ForEach(albums) { album in
-                                NavigationLink(value: Destination.album(album.id)) {
+                                CompatNavigationLink(value: Destination.album(album.id)) {
                                     CoverCardBody(coverURL: album.picUrl?.resizedImageURL(384),
                                                   title: album.name, subtitle: album.publishYear)
                                 }.buttonStyle(.interactiveCard)

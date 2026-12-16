@@ -34,13 +34,9 @@ struct LibraryView: View {
             }
         }
         .sheet(isPresented: $showSettings) {
-            NavigationStack {
+            CompatSheetNavigationStack {
                 SettingsView()
                     .navigationTitle("设置")
-                    .navigationDestination(for: Destination.self) { destination in
-                        // Settings only links to its own pages; the rest goes through openDestination below.
-                        if case .settings(let page) = destination { SettingsPageView(page: page) }
-                    }
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("完成") {

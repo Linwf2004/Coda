@@ -1348,7 +1348,8 @@ public struct IOSMainWindow: View {
         _ tab: IOSTab,
         @ViewBuilder _ content: () -> Content
     ) -> some View {
-        NavigationStack(path: binding(for: tab)) {
+        CompatNavigationStack(path: binding(for: tab),
+                              destination: { DestinationPage(destination: $0) }) {
             content()
                 .appDestinations()
         }

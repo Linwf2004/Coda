@@ -27,6 +27,9 @@
 
 插件系统沿用了 [chthollyphile/folia-major](https://github.com/chthollyphile/folia-major)（AGPL-3.0）Folium 2 音源模组的能力 id、成员名与数据形状（`Core/Plugins`、`PluginSDK`）。
 
+| [91vrvd/Coda](https://github.com/91vrvd/Coda) | v1.1.1 | AGPL-3.0 | 功能插件模块（`Core/FeaturePlugins`、`Core/Player/Accompaniment` 等） | [EnhancedFeaturePlugins.md](EnhancedFeaturePlugins.md) |
+| HTDemucs（Meta）/ [dexxdean/htdemucs-coreml](https://huggingface.co/dexxdean/htdemucs-coreml) | FP16 CoreML | MIT | 运行时按需下载的分轨模型，未随包分发 | [EnhancedFeaturePlugins.md](EnhancedFeaturePlugins.md) |
+
 ### 已随平台实现移到插件仓库
 
 2026-12-10 起应用不再内置音乐平台。下列改编或参考过的内容已从本仓库移除，相应平台改写为单独分发的插件（`coda-plugins` 仓库，与本仓库分开维护），其来源与许可声明应随插件一起保留。说明文件保留在此，记录历史版本应用的来源。

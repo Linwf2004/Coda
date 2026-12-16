@@ -495,7 +495,6 @@ struct AccountDetailsView: View {
     @Environment(\.openLogin) private var openLogin
     @Environment(\.openDestination) private var openDestination
     private var layout = ProfileDetailLayout()
-    private var wideLayout = WideWindowLayout()
     @State private var detailRefresh = PanelRefreshGate()
     @State private var recordsRefresh = PanelRefreshGate()
     @State private var displayedAccount: String?
@@ -652,7 +651,7 @@ struct AccountDetailsView: View {
 
     private var usesVerticalRanking: Bool {
         #if os(iOS)
-        rankingOnly || (UIDevice.current.userInterfaceIdiom == .phone && !wideLayout.isEnabled)
+        rankingOnly || UIDevice.current.userInterfaceIdiom == .phone
         #else
         rankingOnly
         #endif
@@ -660,7 +659,7 @@ struct AccountDetailsView: View {
 
     private func accountModuleAction(_ destination: Destination) -> (() -> Void)? {
         #if os(iOS)
-        guard wideLayout.isEnabled, !rankingOnly else { return nil }
+        guard UIDevice.current.userInterfaceIdiom == .pad, !rankingOnly else { return nil }
         return { openDestination(destination) }
         #else
         return nil

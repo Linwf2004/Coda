@@ -85,7 +85,6 @@ struct MainWindow: View {
     @Environment(\.legacyIPadKeyboardOverlap) private var legacyKeyboardOverlap
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
     // App-switcher snapshots can temporarily propose a compact size class.
     // Real foreground multitasking changes must still adapt normally.
     @State private var activeSizeClass: UserInterfaceSizeClass?
@@ -256,25 +255,6 @@ struct MainWindow: View {
             #endif
     }
 
-    #if os(iOS)
-    /// The iPhone Duo inner display in portrait is 669pt wide, below the
-    /// compact threshold, but regular width and height: it is a wide
-    /// window, not a compact one. Compact is a width rule for split
-    /// windows and phones, not for a regular/regular window.
-    private var isRegularWindow: Bool {
-        horizontalSizeClass == .regular && verticalSizeClass == .regular
-    }
-
-    private func compactWindow(width: CGFloat) -> Bool {
-        !isRegularWindow && width < WindowLayout.compactWidth
-    }
-
-    private func resolvedCompactWindow(width: CGFloat) -> Bool {
-        if isRegularWindow { return false }
-        return WindowLayout.resolveCompact(width: width, current: compactWindowLayout)
-    }
-    #endif
-
     private var stageWithLifecycle: some View {
         Group {
             #if os(iOS)
@@ -288,26 +268,18 @@ struct MainWindow: View {
                     .frame(width: size.width, height: size.height)
                     .onAppear {
                         if scenePhase == .active {
-                            compactWindowLayout = compactWindow(width: viewport.size.width)
+                            compactWindowLayout = viewport.size.width < WindowLayout.compactWidth
                             activeSizeClass = horizontalSizeClass
                         }
                         viewportSize.record(viewport.size, active: scenePhase == .active)
                         mainColumnGeometry.update(.init(frame: CGRect(origin: .zero, size: size)))
                     }
                     .onChange(of: horizontalSizeClass) { sizeClass in
-                        if scenePhase == .active {
-                            activeSizeClass = sizeClass
-                            compactWindowLayout = compactWindow(width: viewport.size.width)
-                        }
-                    }
-                    .onChange(of: verticalSizeClass) { _ in
-                        if scenePhase == .active {
-                            compactWindowLayout = compactWindow(width: viewport.size.width)
-                        }
+                        if scenePhase == .active { activeSizeClass = sizeClass }
                     }
                     .onChange(of: viewport.size) { next in
                         if scenePhase == .active {
-                            compactWindowLayout = resolvedCompactWindow(width: next.width)
+                            compactWindowLayout = WindowLayout.resolveCompact(width: next.width, current: compactWindowLayout)
                             mainColumnGeometry.update(.init(frame: CGRect(origin: .zero, size: next)))
                         }
                         viewportSize.record(next, active: scenePhase == .active)
@@ -315,7 +287,7 @@ struct MainWindow: View {
                     .onChange(of: scenePhase) { phase in
                         viewportSize.record(viewport.size, active: phase == .active)
                         if phase == .active {
-                            compactWindowLayout = compactWindow(width: viewport.size.width)
+                            compactWindowLayout = viewport.size.width < WindowLayout.compactWidth
                             activeSizeClass = horizontalSizeClass
                             mainColumnGeometry.update(.init(frame: CGRect(origin: .zero, size: viewport.size)))
                         }

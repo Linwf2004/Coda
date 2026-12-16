@@ -1603,6 +1603,11 @@ final class PlayerService: ObservableObject {
         // letting them fall back to the decorative animation for the moment it
         // takes to find out whether this source can be tapped.
         AudioSpectrum.shared.beginPreparing()
+        // AI 本地伴奏 feature plugin: surface cached stems for the new track
+        // and stop stem playback from the previous one. No-op while off.
+        if FeaturePlugins.isEnabled(.aiAccompaniment) {
+            Task { await AccompanimentCoordinator.shared.handleTrackChanged(track) }
+        }
         resolveGeneration += 1
         let generation = resolveGeneration
         if advancingAfterFailure {
@@ -2215,6 +2220,25 @@ final class PlayerService: ObservableObject {
         source.save(for: track.id)
         await loadLyrics(for: track, generation: resolveGeneration, userInitiated: true)
         scheduleLyricsResync()
+    }
+
+    /// Exposes the active local file URL (cache or offline lease) for the
+    /// AI 本地伴奏 feature plugin's stem separation.
+    func activeLocalAudioURL(for trackID: Int) -> URL? {
+        guard currentTrack?.id == trackID else { return nil }
+        if let local = currentAudioURL, local.isFileURL, FileManager.default.fileExists(atPath: local.path) {
+            return local
+        }
+        if let offline = offlinePlaybackLease?.url, FileManager.default.fileExists(atPath: offline.path) {
+            return offline
+        }
+        return nil
+    }
+
+    /// Exposes the active stream URL so stem separation can cache it on demand.
+    func activeRemoteAudioURL(for trackID: Int) -> URL? {
+        guard currentTrack?.id == trackID, let url = currentAudioURL, !url.isFileURL else { return nil }
+        return url
     }
 
     func loadCurrentLyricsIfNeeded() async {

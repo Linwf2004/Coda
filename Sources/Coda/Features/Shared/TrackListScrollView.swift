@@ -310,11 +310,9 @@ struct MusicLibraryHeaderLayout<Eyebrow: View, Metadata: View, Actions: View>: V
     @ViewBuilder var metadata: () -> Metadata
     @ViewBuilder var actions: () -> Actions
 
-    var wideLayout = WideWindowLayout()
     private var isNarrow: Bool {
         #if os(iOS)
-        if (UIDevice.current.userInterfaceIdiom == .phone && !wideLayout.isEnabled)
-            || sizeClass == .compact { return true }
+        if UIDevice.current.userInterfaceIdiom == .phone || sizeClass == .compact { return true }
         #endif
         return availableWidth < 700
     }

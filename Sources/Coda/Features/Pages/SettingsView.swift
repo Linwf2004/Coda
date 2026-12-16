@@ -11,6 +11,7 @@ enum SettingsPage: Hashable {
     case autoMix
     case customSources
     case plugins
+    case featurePlugins
     case storage
     case sync
     case runLog
@@ -54,6 +55,7 @@ struct SettingsView: View {
             Section {
                 SettingsPageLink(page: .customSources, title: "自定义源管理", systemImage: "waveform.badge.plus")
                 PluginsSettingsLink()
+                FeaturePluginsSettingsLink()
             }
 
             Section {
@@ -87,6 +89,7 @@ struct SettingsPageView: View {
         case .autoMix: AutoMixSettingsPage()
         case .customSources: CustomSourcesSettingsPage()
         case .plugins: PluginsView()
+        case .featurePlugins: FeaturePluginsSettingsPage()
         case .storage: StorageSettingsPage()
         case .sync: SyncSettingsPage()
         case .runLog: RunLogView()

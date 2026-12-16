@@ -84,9 +84,7 @@ struct IOSNowPlayingPresentation<Content: View>: View {
 
     var body: some View {
         GeometryReader { proxy in
-            // iPad and the Duo inner display share the wide player handle.
             let isPad = UIDevice.current.userInterfaceIdiom == .pad
-                || (proxy.size.width >= 600 && proxy.size.height >= 600)
             ZStack(alignment: .top) {
                 content()
                     .environment(\.dismissNowPlayingAction) { dismiss() }
@@ -95,7 +93,7 @@ struct IOSNowPlayingPresentation<Content: View>: View {
                     })
 
                 if showsDismissIndicator {
-                    indicator(isWide: isPad)
+                    indicator
                         .frame(width: isPad ? proxy.size.width : NowPlayingPresentationMetrics.indicatorHitWidth,
                                height: isPad || proxy.size.height > proxy.size.width ? 44 : NowPlayingPresentationMetrics.indicatorHitHeight,
                                alignment: .top)
@@ -123,12 +121,12 @@ struct IOSNowPlayingPresentation<Content: View>: View {
         return true
     }
 
-    private func indicator(isWide: Bool) -> some View {
+    private var indicator: some View {
         Capsule()
-            .fill(.white.opacity(isWide ? 0.38 : 0.52))
-            .frame(width: isWide ? 44 : NowPlayingPresentationMetrics.indicatorWidth,
+            .fill(.white.opacity(UIDevice.current.userInterfaceIdiom == .pad ? 0.38 : 0.52))
+            .frame(width: UIDevice.current.userInterfaceIdiom == .pad ? 44 : NowPlayingPresentationMetrics.indicatorWidth,
                    height: NowPlayingPresentationMetrics.indicatorHeight)
-            .padding(.top, isWide ? 1 : NowPlayingPresentationMetrics.indicatorTopSpacing)
+            .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 1 : NowPlayingPresentationMetrics.indicatorTopSpacing)
             .accessibilityIdentifier("nowPlayingDismissIndicator")
     }
 

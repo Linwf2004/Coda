@@ -1674,7 +1674,7 @@ struct NowPlayingTrackMoreMenu: View {
             .buttonStyle(LyricsMoreMenuRowStyle())
             // Submenus reuse the row button style so they match the other rows.
             .menuStyle(.button)
-            .menuIndicator(.hidden)
+            .compatMenuIndicatorHidden()
             .labelStyle(.titleAndIcon)
         }
         .accessibilityLabel("更多操作")

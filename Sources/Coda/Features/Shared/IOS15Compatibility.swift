@@ -190,6 +190,16 @@ extension View {
         #endif
     }
 
+    /// `menuIndicator` is iOS 16+; on iOS 15 menus show their indicator.
+    @ViewBuilder
+    func compatMenuIndicatorHidden() -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            menuIndicator(.hidden)
+        } else {
+            self
+        }
+    }
+
     /// `lineLimit(_:reservesSpace:)` is iOS 16+; iOS 15 just limits lines.
     @ViewBuilder
     func compatLineLimit(_ limit: Int, reservesSpace: Bool) -> some View {

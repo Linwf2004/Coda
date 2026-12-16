@@ -571,7 +571,7 @@ private struct BorderlessMenu: ViewModifier {
             .buttonStyle(.plain)
             #if os(macOS)
             .menuStyle(.button)
-            .menuIndicator(.hidden)
+            .compatMenuIndicatorHidden()
             .fixedSize()
             #endif
     }

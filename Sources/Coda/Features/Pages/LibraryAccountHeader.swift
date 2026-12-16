@@ -243,7 +243,7 @@ struct LibraryAccountHeader: View {
         }
         #if os(macOS)
         .menuStyle(.button)
-        .menuIndicator(.hidden)
+        .compatMenuIndicatorHidden()
         .fixedSize()
         #endif
         .accessibilityLabel("更多操作")

@@ -101,7 +101,7 @@ struct ListeningReportView: View {
                 Menu { moreActions } label: { ReportIconLabel(icon: "ellipsis") }
                     #if os(macOS)
                     .menuStyle(.button)
-                    .menuIndicator(.hidden)
+                    .compatMenuIndicatorHidden()
                     .fixedSize()
                     #endif
                     .buttonStyle(.plain)

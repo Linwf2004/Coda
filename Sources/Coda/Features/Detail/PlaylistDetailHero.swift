@@ -483,7 +483,7 @@ struct PlaylistPrimaryActions<More: View>: View {
             leadingMenu
                 #if os(macOS)
                 .menuStyle(.button)
-                .menuIndicator(.hidden)
+                .compatMenuIndicatorHidden()
                 .fixedSize()
                 #endif
 
@@ -506,7 +506,7 @@ struct PlaylistPrimaryActions<More: View>: View {
             more()
                 #if os(macOS)
                 .menuStyle(.button)
-                .menuIndicator(.hidden)
+                .compatMenuIndicatorHidden()
                 .fixedSize()
                 #endif
         }

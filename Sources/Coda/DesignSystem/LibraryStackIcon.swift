@@ -23,10 +23,8 @@ struct LibraryStackIcon: View {
 
     /// The glyph rasterized once in black; tinted at display time.
     @MainActor static let templateImage: CGImage = {
-        let renderer = ImageRenderer(content: GlyphShape().fill(Color.black)
-            .frame(width: renderSize, height: renderSize))
-        renderer.scale = renderScale
-        if let image = renderer.cgImage { return image }
+        if let image = compatRenderCGImage(GlyphShape().fill(Color.black)
+            .frame(width: renderSize, height: renderSize), scale: renderScale) { return image }
         let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
                                 space: CGColorSpaceCreateDeviceRGB(),
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -59,7 +57,12 @@ struct LibraryStackIcon: View {
         func path(in rect: CGRect) -> Path {
             let stack = StackShape().path(in: rect).cgPath
             let note = NoteShape().path(in: rect).cgPath
-            return Path(stack.subtracting(note))
+            // CGPath.subtracting is iOS 16+; on iOS 15 the note is not cut
+            // out of the stack (icon-only difference).
+            if #available(iOS 16.0, macOS 13.0, *) {
+                return Path(stack.subtracting(note))
+            }
+            return Path(stack)
         }
     }
 
@@ -132,9 +135,9 @@ struct NavigationIcon: View {
 extension LibraryStackIcon {
     /// Template bitmap for system tab bars, which only accept images.
     @MainActor static let tabBarImage: UIImage = {
-        let renderer = ImageRenderer(content: GlyphShape().fill(Color.black).frame(width: 27, height: 27))
-        renderer.scale = 3
-        return (renderer.uiImage ?? UIImage()).withRenderingMode(.alwaysTemplate)
+        let image = compatRenderPlatformImage(
+            GlyphShape().fill(Color.black).frame(width: 27, height: 27), scale: 3)
+        return (image ?? UIImage()).withRenderingMode(.alwaysTemplate)
     }()
 }
 #endif

@@ -518,6 +518,7 @@ private struct ListeningTrendCard: View {
                                 .foregroundStyle(Theme.accent)
                         }
                     }
+                    if #available(iOS 16.0, macOS 13.0, *) {
                     Chart(report.buckets) { bucket in
                         BarMark(x: .value("时间", bucket.start, unit: unit),
                                 y: .value("分钟", bucket.seconds / 60))
@@ -538,6 +539,20 @@ private struct ListeningTrendCard: View {
                         }
                     }
                     .frame(height: 180)
+                    } else {
+                        // Swift Charts is iOS 16+; iOS 15 draws plain bars.
+                        HStack(alignment: .bottom, spacing: 3) {
+                            ForEach(report.buckets) { bucket in
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(bucket.id == peak?.id
+                                          ? AnyShapeStyle(Theme.accentGradient)
+                                          : AnyShapeStyle(Theme.accent.opacity(0.4)))
+                                    .frame(height: max(2, 180 * CGFloat(bucket.seconds)
+                                                       / CGFloat(max(peak?.seconds ?? 1, 1))))
+                            }
+                        }
+                        .frame(height: 180, alignment: .bottom)
+                    }
                     Text("单位：分钟")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
@@ -546,6 +561,7 @@ private struct ListeningTrendCard: View {
         }
     }
 
+    @available(iOS 16.0, macOS 13.0, *)
     private var axisValues: AxisMarkValues {
         switch (report.period, report.bucketUnit) {
         case (.week, _): return .stride(by: .day)

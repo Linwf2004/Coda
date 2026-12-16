@@ -428,10 +428,9 @@ final class CoverFlowFlip {
         return layer
     }
 
+    @MainActor
     private func render<V: View>(_ view: V) -> CGImage? {
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = scale
-        return renderer.cgImage
+        compatRenderCGImage(view, scale: scale)
     }
 
     // MARK: - Motion

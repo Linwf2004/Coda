@@ -11,7 +11,14 @@ struct MotionCover: Equatable {
     static func load(_ url: URL) async -> MotionCover? {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.maximumSize = CGSize(width: 240, height: 320)
-        guard let frame = try? await generator.image(at: .zero).image else { return nil }
+        let frame: CGImage
+        if #available(iOS 16.0, *) {
+            guard let image = try? await generator.image(at: .zero).image else { return nil }
+            frame = image
+        } else {
+            guard let image = try? generator.copyCGImage(at: .zero, actualTime: nil) else { return nil }
+            frame = image
+        }
         let strip = CGRect(x: 0, y: frame.height * 9 / 10, width: frame.width, height: max(1, frame.height / 10))
         var pixel = [UInt8](repeating: 0, count: 4)
         guard let edge = frame.cropping(to: strip),

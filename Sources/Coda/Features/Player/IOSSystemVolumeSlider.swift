@@ -47,6 +47,7 @@ struct IOSSystemVolumeSlider: View {
             view.applyStyle(trackHeight: trackHeight)
         }
 
+        @available(iOS 16.0, *)
         func sizeThatFits(_ proposal: ProposedViewSize, uiView: CompactVolumeView,
                          context: Context) -> CGSize? {
             CGSize(width: proposal.width ?? 200, height: proposal.height ?? 44)

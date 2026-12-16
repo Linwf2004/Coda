@@ -205,8 +205,8 @@ private struct AppNavigationBarBackground: ViewModifier {
     func body(content: Content) -> some View {
         titleTracking(content)
             #if os(iOS)
-            .toolbarRole(.navigationStack)
-            .toolbar(phoneLayout.isEnabled && !phoneLandscapeChrome ? .visible : .hidden, for: .navigationBar)
+            .compatToolbarRoleNavigationStack()
+            .compatNavigationBarVisibility(phoneLayout.isEnabled && !phoneLandscapeChrome)
             .modifier(PhoneNavigationGlass(backgroundColor: pageBackground))
             #else
             // MainWindowConfigurator controls NSToolbar visibility. Hiding the

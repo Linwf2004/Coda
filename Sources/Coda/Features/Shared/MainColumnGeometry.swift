@@ -254,7 +254,7 @@ final class SplitColumnGeometryProbe: UIView {
         split.presentsWithGesture = false
         split.preferredSplitBehavior = .tile
         split.preferredDisplayMode = .oneBesideSecondary
-        split.displayModeButtonItem.isHidden = true
+        if #available(iOS 16.0, *) { split.displayModeButtonItem.isHidden = true }
         // Legacy iPad uses app-owned overlays and never reaches this probe.
         // No UIKit background or separator surgery is needed.
     }

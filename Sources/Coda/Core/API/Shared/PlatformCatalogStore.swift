@@ -99,7 +99,7 @@ final class PlatformCatalogStore {
         saveTask = Task { [weak self] in
             guard let self else { return }
             repeat {
-                do { try await Task.sleep(until: self.saveAfter, clock: .continuous) }
+                do { try await Task.sleep(until: self.saveAfter, clock: ContinuousClock()) }
                 catch { self.saveTask = nil; return }
             } while ContinuousClock.now < self.saveAfter
             self.saveTask = nil

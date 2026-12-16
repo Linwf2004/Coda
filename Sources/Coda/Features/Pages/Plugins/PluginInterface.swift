@@ -236,7 +236,7 @@ struct PluginWebSessionView: View {
                 Spacer()
                 if session.isLoading { ProgressView().controlSize(.small) }
                 Button("取消") { session.cancel() }
-                if let finish = session.request.finishButton { Button(finish) { session.complete() }.bold() }
+                if let finish = session.request.finishButton { Button(finish) { session.complete() }.compatBold() }
             }
             .padding(Theme.Layout.contentInset)
             PluginWebBrowser(webView: session.webView)

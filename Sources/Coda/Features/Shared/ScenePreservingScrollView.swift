@@ -119,7 +119,7 @@ private struct ChromeOverflowMinXReader: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if enabled {
-            content.onGeometryChange(for: CGFloat?.self) { geometry in
+            content.compatOnGeometryChange(for: CGFloat?.self) { geometry in
                 geometry.frame(in: .global).minX
             } action: { layoutMinX = $0 }
         } else {

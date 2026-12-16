@@ -128,13 +128,12 @@ private struct MixCloud {
         if let images = images[provider] { return images }
         let palette = provider.palette
         let rendered = all.map { cloud in
-            let renderer = ImageRenderer(
-                content: Ellipse().fill(palette[cloud.color].opacity(cloud.opacity))
+            return compatRenderCGImage(
+                Ellipse().fill(palette[cloud.color].opacity(cloud.opacity))
                     .frame(width: cloud.size.width, height: cloud.size.height)
                     .blur(radius: cloud.blur)
-                    .frame(width: cloud.bounds.width, height: cloud.bounds.height))
-            renderer.scale = 0.25
-            return renderer.cgImage
+                    .frame(width: cloud.bounds.width, height: cloud.bounds.height),
+                scale: 0.25)
         }
         images[provider] = rendered
         return rendered

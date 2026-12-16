@@ -109,13 +109,7 @@ struct ListeningReportShareSheet: View {
         }
         let card = ListeningReportShareCard(report: report, label: label, palette: palette, images: images)
             .environment(\.colorScheme, .dark)
-        let renderer = ImageRenderer(content: card)
-        renderer.scale = 3
-        #if os(macOS)
-        return renderer.nsImage
-        #else
-        return renderer.uiImage
-        #endif
+        return compatRenderPlatformImage(card, scale: 3)
     }
 
     #if os(macOS)

@@ -1,5 +1,8 @@
 import Foundation
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 // MARK: - Duration / ContinuousClock (iOS 16+ in Foundation)
 //
@@ -48,6 +51,8 @@ struct ContinuousClock: Sendable {
         func duration(to other: Instant) -> Duration {
             Duration(secondsValue: other.uptime - uptime)
         }
+
+        func advanced(by duration: Duration) -> Instant { self + duration }
 
         static func < (lhs: Instant, rhs: Instant) -> Bool { lhs.uptime < rhs.uptime }
         static func + (lhs: Instant, rhs: Duration) -> Instant {
@@ -470,3 +475,228 @@ private struct LegacyDestinationLink<DestinationContent: View>: View {
     }
 }
 #endif
+
+// MARK: - OSAllocatedUnfairLock (iOS 16+ in os)
+//
+// Same shadowing approach as Duration above: an NSLock-backed box with the
+// surface the call sites use (init(initialState:), withLock,
+// withLockIfAvailable, withLockUnchecked, and the Void-state init).
+
+struct OSAllocatedUnfairLock<State>: @unchecked Sendable {
+    private final class Box {
+        var state: State
+        let lock = NSLock()
+        init(_ state: State) { self.state = state }
+    }
+
+    private let box: Box
+
+    init(initialState: State) { box = Box(initialState) }
+
+    func withLock<Result>(_ body: (inout State) throws -> Result) rethrows -> Result {
+        box.lock.lock()
+        defer { box.lock.unlock() }
+        return try body(&box.state)
+    }
+
+    func withLockIfAvailable<Result>(_ body: (inout State) throws -> Result) rethrows -> Result? {
+        guard box.lock.try() else { return nil }
+        defer { box.lock.unlock() }
+        return try body(&box.state)
+    }
+
+    func withLockUnchecked<Result>(_ body: () throws -> Result) rethrows -> Result {
+        box.lock.lock()
+        defer { box.lock.unlock() }
+        return try body()
+    }
+
+    func lock() { box.lock.lock() }
+    func unlock() { box.lock.unlock() }
+}
+
+extension OSAllocatedUnfairLock where State == Void {
+    init() { self.init(initialState: ()) }
+
+    func withLock<Result>(_ body: () throws -> Result) rethrows -> Result {
+        try withLockUnchecked(body)
+    }
+}
+
+// MARK: - Regex helpers (Swift Regex is iOS 16+)
+//
+// NSRegularExpression-backed equivalents for the lyric parsers: first match
+// or all matches, each as the full-match range plus capture groups
+// (empty string for unmatched groups).
+
+struct CompatRegexMatch {
+    let range: Range<String.Index>
+    let groups: [String]
+}
+
+extension String {
+    func compatFirstMatch(_ pattern: String) -> CompatRegexMatch? {
+        compatMatches(pattern).first
+    }
+
+    func compatMatches(_ pattern: String) -> [CompatRegexMatch] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let full = NSRange(startIndex..., in: self)
+        return regex.matches(in: self, range: full).compactMap { match in
+            guard let range = Range(match.range, in: self) else { return nil }
+            let groups = (1..<match.numberOfRanges).map { index -> String in
+                guard let groupRange = Range(match.range(at: index), in: self) else { return "" }
+                return String(self[groupRange])
+            }
+            return CompatRegexMatch(range: range, groups: groups)
+        }
+    }
+}
+
+// MARK: - More SwiftUI modifier shims
+
+extension View {
+    /// `onGeometryChange` is iOS 16+; on iOS 15 a background geometry
+    /// reader reports the same values (its frame is the view's frame).
+    @ViewBuilder
+    func compatOnGeometryChange<T: Equatable>(
+        for type: T.Type,
+        of transform: @escaping (GeometryProxy) -> T,
+        action: @escaping (T) -> Void
+    ) -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            onGeometryChange(for: type, of: transform, action: action)
+        } else {
+            background {
+                GeometryReader { proxy in
+                    Color.clear
+                        .onAppear { action(transform(proxy)) }
+                        .onChange(of: transform(proxy)) { action($0) }
+                }
+            }
+        }
+    }
+
+    /// `formStyle(.grouped)` is iOS 16+; iOS 15 keeps the default form style.
+    @ViewBuilder
+    func compatFormStyleGrouped() -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            formStyle(.grouped)
+        } else {
+            self
+        }
+    }
+
+    /// `toolbarRole(.navigationStack)` is iOS 16+; no-op on iOS 15.
+    @ViewBuilder
+    func compatToolbarRoleNavigationStack() -> some View {
+        #if os(iOS)
+        if #available(iOS 16.0, *) {
+            toolbarRole(.navigationStack)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
+    /// `toolbar(_:for: .navigationBar)` is iOS 16+; on iOS 15 the bar
+    /// follows the default visibility.
+    @ViewBuilder
+    func compatNavigationBarVisibility(_ visible: Bool) -> some View {
+        #if os(iOS)
+        if #available(iOS 16.0, *) {
+            toolbar(visible ? .visible : .hidden, for: .navigationBar)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
+    /// `menuOrder(.fixed)` is iOS 16+; no-op on iOS 15.
+    @ViewBuilder
+    func compatMenuOrderFixed() -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            menuOrder(.fixed)
+        } else {
+            self
+        }
+    }
+
+    /// `navigationSplitViewStyle(.balanced)` is iOS 16+; no-op on iOS 15.
+    @ViewBuilder
+    func compatNavigationSplitViewBalanced() -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            navigationSplitViewStyle(.balanced)
+        } else {
+            self
+        }
+    }
+
+    /// `Button.bold()` is iOS 16+; iOS 15 approximates with a semibold font.
+    @ViewBuilder
+    func compatBold() -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            bold()
+        } else {
+            font(.system(size: 17, weight: .semibold))
+        }
+    }
+}
+
+// MARK: - ImageRenderer (iOS 16+)
+//
+// On iOS 15 the view is hosted in a UIHostingController and drawn with
+// UIGraphicsImageRenderer. Views are expected to carry their own frame;
+// when they do not, the fitting size is used.
+
+@MainActor
+func compatRenderCGImage<Content: View>(_ content: Content, scale: CGFloat) -> CGImage? {
+    if #available(iOS 16.0, macOS 13.0, *) {
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = scale
+        return renderer.cgImage
+    }
+    #if os(iOS)
+    let host = UIHostingController(rootView: content)
+    host.view.backgroundColor = .clear
+    var size = host.sizeThatFits(in: CGSize(width: 4096, height: 4096))
+    if size.width <= 0 || size.height <= 0 || size.width >= 4096 || size.height >= 4096 {
+        size = host.view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+    }
+    guard size.width > 0, size.height > 0 else { return nil }
+    host.view.bounds = CGRect(origin: .zero, size: size)
+    host.view.layoutIfNeeded()
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = scale
+    format.opaque = false
+    let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+        host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+    }
+    return image.cgImage
+    #else
+    return nil
+    #endif
+}
+
+@MainActor
+func compatRenderPlatformImage<Content: View>(_ content: Content, scale: CGFloat) -> PlatformImage? {
+    if #available(iOS 16.0, macOS 13.0, *) {
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = scale
+        #if os(macOS)
+        return renderer.nsImage
+        #else
+        return renderer.uiImage
+        #endif
+    }
+    #if os(iOS)
+    guard let cgImage = compatRenderCGImage(content, scale: scale) else { return nil }
+    return UIImage(cgImage: cgImage, scale: scale, orientation: .up)
+    #else
+    return nil
+    #endif
+}

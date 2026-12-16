@@ -150,7 +150,7 @@ struct AppleMusicLyricsColumn: View {
                             // the next line change would start from that error.
                             // Writing frames directly avoids merging a
                             // preference dictionary across every visible row.
-                            .onGeometryChange(for: CGRect.self) { row in
+                            .compatOnGeometryChange(for: CGRect.self) { row in
                                 row.frame(in: .named("appleMusicLyricContent"))
                             } action: { frame in
                                 scrollGeometry.measured[index] = frame
@@ -234,12 +234,15 @@ struct AppleMusicLyricsColumn: View {
                         for _ in 0..<40 {
                             try Task.checkCancellation()
                             guard seekFeedback?.id == feedback.id else { return }
-                            if !isDesktopAnimating,
-                               let frame = scrollGeometry.frames[feedback.index], let offset = scrollGeometry.offset,
-                               cursor.activeIndex == feedback.index,
-                               abs(frame.minY + frame.height * anchor.y + offset
-                                   - viewport.size.height * anchor.y) <= 2 {
-                                break
+                            // Written out with explicit types: the combined
+                            // condition timed out the type checker.
+                            let frame: CGRect? = scrollGeometry.frames[feedback.index]
+                            let offset: CGFloat? = scrollGeometry.offset
+                            if !isDesktopAnimating, let frame, let offset,
+                               cursor.activeIndex == feedback.index {
+                                let lineCenter: CGFloat = frame.minY + frame.height * anchor.y + offset
+                                let viewportAnchor: CGFloat = viewport.size.height * anchor.y
+                                if abs(lineCenter - viewportAnchor) <= 2 { break }
                             }
                             try await Task.sleep(for: .milliseconds(50))
                         }

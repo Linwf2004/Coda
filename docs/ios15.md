@@ -32,6 +32,14 @@ Behavior on iOS 16+ is unchanged. On iOS 15:
   a `Layout`.
 - `Duration`/`ContinuousClock` timing uses module-local equivalents with
   the same semantics for the operations the app uses.
+- The listening-report trend chart draws plain bars instead of Swift
+  Charts; the comment field is single-line instead of growing to 4 lines.
+- Rendered artwork (card shadows, mix clouds, share card, cover-flow
+  snapshots) is drawn through a hosting controller instead of
+  `ImageRenderer`; the library stack icon's note is not cut out.
+- Geometry tracking uses a background geometry reader instead of
+  `onGeometryChange`; grouped form style, toolbar role/visibility, menu
+  order and split-view style customization are skipped.
 
 ## Verification
 

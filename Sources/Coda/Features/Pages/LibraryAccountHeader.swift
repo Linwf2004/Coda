@@ -73,7 +73,7 @@ struct LibraryAccountHeader: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
         .frame(height: Self.height)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .compatOnGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
     @ViewBuilder
@@ -151,16 +151,16 @@ struct LibraryAccountHeader: View {
         .foregroundStyle(.primary)
         // `minWidth: 0` keeps a wide row from stretching the width it is chosen by.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shortcutsWidth = $0 }
+        .compatOnGeometryChange(for: CGFloat.self) { $0.size.width } action: { shortcutsWidth = $0 }
         .background { shortcutRulers }
     }
 
     private var shortcutRulers: some View {
         ZStack {
             labeledRowRuler(includingExtras: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fullRowWidth = $0 }
+                .compatOnGeometryChange(for: CGFloat.self) { $0.size.width } action: { fullRowWidth = $0 }
             labeledRowRuler(includingExtras: false)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { mainRowWidth = $0 }
+                .compatOnGeometryChange(for: CGFloat.self) { $0.size.width } action: { mainRowWidth = $0 }
         }
         .hidden()
         .allowsHitTesting(false)

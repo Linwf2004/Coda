@@ -155,7 +155,7 @@ private enum FeaturedCardShadow {
     static let margin: CGFloat = 26
     static let image: Image? = {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous)
-        let renderer = ImageRenderer(content:
+        let rendered = compatRenderCGImage(
             ZStack {
                 shape.fill(.black)
                     .padding(1)
@@ -167,10 +167,9 @@ private enum FeaturedCardShadow {
                     .blendMode(.destinationOut)
             }
             .compositingGroup()
-            .padding(margin)
-        )
-        renderer.scale = 1
-        return renderer.cgImage.map { Image(decorative: $0, scale: 1) }
+            .padding(margin),
+            scale: 1)
+        return rendered.map { Image(decorative: $0, scale: 1) }
     }()
 }
 

@@ -467,10 +467,10 @@ enum AlternativeLyricsAPI {
         var lrc: [String] = [], yrc: [String] = [], translatedLRC: [String] = []
         for raw in text.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\u{feff}", with: "")
-            guard let head = line.firstMatch(of: #/^\[(\d+),(\d+)\]/#), let start = Int(head.output.1) else { continue }
-            let words = line.matches(of: #/<(\d+),(\d+),\d+>(.*?)(?=<\d+,\d+,\d+>|$)/#)
+            guard let head = line.compatFirstMatch(#"^\[(\d+),(\d+)\]"#), let start = Int(head.groups[0]) else { continue }
+            let words = line.compatMatches(#"<(\d+),(\d+),\d+>(.*?)(?=<\d+,\d+,\d+>|$)"#)
             guard !words.isEmpty else { continue }
-            let plain = words.map { String($0.output.3) }.joined()
+            let plain = words.map { $0.groups[2] }.joined()
             let timestamp = String(format: "[%02d:%02d.%03d]", start / 60000, start / 1000 % 60, start % 1000)
             // KRC translations align by lyric-line index, including empty or
             // “//” placeholders. Never compact them before matching timestamps.
@@ -481,11 +481,11 @@ enum AlternativeLyricsAPI {
             }
             lrc.append(timestamp + plain)
             let timed = words.compactMap { word -> String? in
-                guard let offset = Int(word.output.1), offset <= Int.max - start else { return nil }
-                return "(\(start + offset),\(word.output.2),0)\(word.output.3)"
+                guard let offset = Int(word.groups[0]), offset <= Int.max - start else { return nil }
+                return "(\(start + offset),\(word.groups[1]),0)\(word.groups[2])"
             }
             guard timed.count == words.count else { continue }
-            yrc.append("[\(start),\(head.output.2)]\(timed.joined())")
+            yrc.append("[\(start),\(head.groups[1])]\(timed.joined())")
         }
         return try response(lrc: lrc.joined(separator: "\n"),
                             translation: translatedLRC.isEmpty ? nil : translatedLRC.joined(separator: "\n"),

@@ -231,7 +231,7 @@ private struct LegacyIPadKeyboardObserver: UIViewRepresentable {
 
 struct IPadSplitStyle: ViewModifier {
     func body(content: Content) -> some View {
-        content.navigationSplitViewStyle(.balanced)
+        content.compatNavigationSplitViewBalanced()
     }
 }
 

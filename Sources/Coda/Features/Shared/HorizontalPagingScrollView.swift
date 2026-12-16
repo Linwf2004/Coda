@@ -83,7 +83,7 @@ struct HorizontalPagingScrollView<Content: View, Placeholder: View>: View {
                 if needsPaging {
                     Color.clear
                         .frame(width: 1, height: 1)
-                        .onGeometryChange(for: Bool.self) { geometry in
+                        .compatOnGeometryChange(for: Bool.self) { geometry in
                             let frame = geometry.frame(in: .named(coordinateSpace))
                             return viewport.width > 0 && frame.minX <= viewport.maxX + 80
                                 && frame.maxX >= viewport.minX
@@ -136,7 +136,7 @@ private struct HorizontalPagingObserver: ViewModifier {
         if enabled {
             content
                 .coordinateSpace(name: coordinateSpace)
-                .onGeometryChange(for: CGRect.self) { geometry in
+                .compatOnGeometryChange(for: CGRect.self) { geometry in
                     CGRect(origin: .zero, size: geometry.size)
                 } action: { viewport = $0 }
         } else {

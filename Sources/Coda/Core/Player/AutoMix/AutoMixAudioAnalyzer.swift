@@ -249,11 +249,7 @@ actor AutoMixAudioAnalyzer {
     init() {
         stagingDirectory =
             FileManager.default.temporaryDirectory
-                .appending(
-                    path:
-                        "coda-beat-analysis-\(UUID().uuidString)",
-                    directoryHint: .isDirectory
-                )
+                .appendingPathComponent("coda-beat-analysis-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(
             at: stagingDirectory,
             withIntermediateDirectories: true
@@ -854,11 +850,8 @@ actor AutoMixAudioAnalyzer {
             at: stagingDirectory,
             withIntermediateDirectories: true
         )
-        let baseURL = stagingDirectory.appending(
-            path:
-                "\(request.songID)-\(UUID().uuidString)",
-            directoryHint: .notDirectory
-        )
+        let baseURL = stagingDirectory.appendingPathComponent(
+            "\(request.songID)-\(UUID().uuidString)", isDirectory: false)
         let sourceExtension =
             request.source.url.pathExtension
         let format = request.source.format ?? ""

@@ -1015,8 +1015,10 @@ final class LiquidGlassTabBarRenderer: NSObject, MTKViewDelegate {
 
     private func drawSymbol(_ name: String, cx: CGFloat, cy: CGFloat, pt: CGFloat) {
         #if os(iOS)
-        let cfg = UIImage.SymbolConfiguration(pointSize: pt, weight: .semibold)
-            .applying(UIImage.SymbolConfiguration.preferringMonochrome())
+        var cfg = UIImage.SymbolConfiguration(pointSize: pt, weight: .semibold)
+        if #available(iOS 16.0, *) {
+            cfg = cfg.applying(UIImage.SymbolConfiguration.preferringMonochrome())
+        }
         let image = (UIImage(systemName: "\(name).fill", withConfiguration: cfg)
             ?? UIImage(systemName: name, withConfiguration: cfg))?
             .withTintColor(.black, renderingMode: .alwaysOriginal)

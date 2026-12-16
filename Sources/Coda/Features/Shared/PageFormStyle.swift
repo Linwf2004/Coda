@@ -47,10 +47,10 @@ private struct PageFormStyleModifier: ViewModifier {
         #if os(iOS)
         if wideLayout.isEnabled {
             content
-                .formStyle(.grouped)
+                .compatFormStyleGrouped()
                 .compatScrollContentBackgroundHidden()
         } else {
-            content.formStyle(.grouped)
+            content.compatFormStyleGrouped()
         }
         #else
         content.formStyle(PageGroupedFormStyle())

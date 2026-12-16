@@ -1685,7 +1685,7 @@ struct NowPlayingTrackMoreMenu: View {
         } label: {
             moreButtonLabel
         }
-        .menuOrder(.fixed)
+        .compatMenuOrderFixed()
         .tint(.white)
         .preferredColorScheme(.dark)
         .buttonStyle(.pressable)
@@ -1979,10 +1979,9 @@ struct NowPlayingScrubber: View {
                 // takes the tap itself (Pencil, iOS 17+) this does not run.
                 // Only a tap whose point is on the drawn badge counts.
                 .contentShape(Rectangle())
-                .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(NowPlayingQualityControl.rowSpace)).onEnded { value in
-                    guard showsQualityControl, qualityBadgeFrame.contains(value.location) else { return }
-                    NowPlayingQualityControl.open(player: player)
-                })
+                .modifier(QualityBadgeTapForwarding(enabled: showsQualityControl,
+                                                     badgeFrame: qualityBadgeFrame,
+                                                     player: player))
                 #endif
                 .task(id: ScrubberTick(interval: interval, running: updatesContinuously)) {
                     guard updatesContinuously else { return }
@@ -2214,4 +2213,36 @@ private struct DesktopPlayerHandle: View {
             .accessibilityAction { close() }
     }
 }
+
+#if os(iOS)
+/// Forwards a tap that lands on the drawn quality badge to the badge's
+/// action (see the scrubber row). SpatialTapGesture is iOS 16+; on iOS 15
+/// a zero-distance drag reports the same end location.
+private struct QualityBadgeTapForwarding: ViewModifier {
+    let enabled: Bool
+    let badgeFrame: CGRect
+    let player: PlayerService
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.simultaneousGesture(
+                SpatialTapGesture(coordinateSpace: .named(NowPlayingQualityControl.rowSpace))
+                    .onEnded { value in
+                        guard enabled, badgeFrame.contains(value.location) else { return }
+                        NowPlayingQualityControl.open(player: player)
+                    })
+        } else {
+            content.simultaneousGesture(
+                DragGesture(minimumDistance: 0,
+                            coordinateSpace: .named(NowPlayingQualityControl.rowSpace))
+                    .onEnded { value in
+                        guard enabled, badgeFrame.contains(value.location) else { return }
+                        NowPlayingQualityControl.open(player: player)
+                    })
+        }
+    }
+}
+#endif
+
 #endif

@@ -45,3 +45,5 @@ Behavior on iOS 16+ is unchanged. On iOS 15:
 
 Xcode 27 has no iOS 15 simulator, so CI only proves it compiles and the
 package declares iOS 15.0. Runtime behavior on 15.2.1 needs on-device testing via TrollStore.
+
+<!-- retrigger: run #11 xcode-27 runner not acquired -->

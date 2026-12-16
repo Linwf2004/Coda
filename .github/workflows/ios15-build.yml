@@ -1,0 +1,84 @@
+name: iOS 15 TrollStore IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios15]
+    paths:
+      - "Sources/**"
+      - "ios/**"
+      - "Package.swift"
+      - ".github/workflows/ios15-build.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios15-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+  VERSION: "0.1.7"
+  BUILD_NUMBER: "104"
+  RELEASE_TAG: "ios15-latest"
+
+jobs:
+  build-ipa:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build unsigned iOS 15 IPA
+        id: build
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ios-dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            build 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Package TrollStore tipa
+        if: success()
+        run: |
+          APP="$RUNNER_TEMP/ios-dd/Build/Products/Release-iphoneos/CodaIOS.app"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          MIN="$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")"
+          [ "$MIN" = "15.0" ] || { echo "Expected MinimumOSVersion 15.0, got $MIN" >&2; exit 1; }
+          mkdir -p dist "$RUNNER_TEMP/payload/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/payload/Payload/"
+          (cd "$RUNNER_TEMP/payload" && zip -qry "$GITHUB_WORKSPACE/dist/Coda-iOS-$VERSION-ios15.tipa" Payload)
+          ls -lh dist/
+
+      - name: Publish release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release delete "$RELEASE_TAG" --yes --cleanup-tag
+          fi
+          gh release create "$RELEASE_TAG" \
+            --target "$GITHUB_SHA" \
+            --title "Coda $VERSION iOS 15 TrollStore" \
+            --notes "Coda $VERSION backported to iOS 15 for TrollStore. Based on public 0.1.7 source plus iPhone Duo adaptation. Legacy UI on iOS 15, no Liquid Glass." \
+            "dist/Coda-iOS-$VERSION-ios15.tipa"
+
+      - name: Publish build log on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -E "error:|warning: .*unavailable|BUILD FAILED" "$RUNNER_TEMP/build.log" | head -n 300 > "$RUNNER_TEMP/errors.txt" || true
+          tail -n 200 "$RUNNER_TEMP/build.log" >> "$RUNNER_TEMP/errors.txt" || true
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release delete "$RELEASE_TAG" --yes --cleanup-tag
+          fi
+          gh release create "$RELEASE_TAG" \
+            --target "$GITHUB_SHA" \
+            --title "Coda iOS 15 build failed" \
+            --notes "Build failed for $GITHUB_SHA. See errors.txt." \
+            "$RUNNER_TEMP/errors.txt"

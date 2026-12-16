@@ -2170,6 +2170,37 @@ private extension EnvironmentValues {
     }
 }
 
+#if os(iOS)
+/// Forwards a tap that lands on the drawn quality badge to the badge's
+/// action (see the scrubber row). SpatialTapGesture is iOS 16+; on iOS 15
+/// a zero-distance drag reports the same end location.
+private struct QualityBadgeTapForwarding: ViewModifier {
+    let enabled: Bool
+    let badgeFrame: CGRect
+    let player: PlayerService
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.simultaneousGesture(
+                SpatialTapGesture(coordinateSpace: .named(NowPlayingQualityControl.rowSpace))
+                    .onEnded { value in
+                        guard enabled, badgeFrame.contains(value.location) else { return }
+                        NowPlayingQualityControl.open(player: player)
+                    })
+        } else {
+            content.simultaneousGesture(
+                DragGesture(minimumDistance: 0,
+                            coordinateSpace: .named(NowPlayingQualityControl.rowSpace))
+                    .onEnded { value in
+                        guard enabled, badgeFrame.contains(value.location) else { return }
+                        NowPlayingQualityControl.open(player: player)
+                    })
+        }
+    }
+}
+#endif
+
 #if os(macOS)
 /// The player's top handle: click to close, or drag down to pull the player
 /// away and release past the threshold to close it.
@@ -2214,35 +2245,5 @@ private struct DesktopPlayerHandle: View {
     }
 }
 
-#if os(iOS)
-/// Forwards a tap that lands on the drawn quality badge to the badge's
-/// action (see the scrubber row). SpatialTapGesture is iOS 16+; on iOS 15
-/// a zero-distance drag reports the same end location.
-private struct QualityBadgeTapForwarding: ViewModifier {
-    let enabled: Bool
-    let badgeFrame: CGRect
-    let player: PlayerService
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 16.0, *) {
-            content.simultaneousGesture(
-                SpatialTapGesture(coordinateSpace: .named(NowPlayingQualityControl.rowSpace))
-                    .onEnded { value in
-                        guard enabled, badgeFrame.contains(value.location) else { return }
-                        NowPlayingQualityControl.open(player: player)
-                    })
-        } else {
-            content.simultaneousGesture(
-                DragGesture(minimumDistance: 0,
-                            coordinateSpace: .named(NowPlayingQualityControl.rowSpace))
-                    .onEnded { value in
-                        guard enabled, badgeFrame.contains(value.location) else { return }
-                        NowPlayingQualityControl.open(player: player)
-                    })
-        }
-    }
-}
-#endif
 
 #endif

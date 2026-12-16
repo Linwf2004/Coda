@@ -724,3 +724,4 @@ func compatMainActorAssumeIsolated<T>(_ body: @MainActor () throws -> T) rethrow
 }
 
 // Retrigger: xcode-27 runner not acquired on run #11.
+// Retrigger 2: runner not acquired.

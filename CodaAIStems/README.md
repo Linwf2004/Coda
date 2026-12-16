@@ -48,3 +48,4 @@ make            # 产出 build/CodaAIStems.dylib
 分轨/双轨移植自 91vrvd/Coda 增强版（AGPL-3.0，基于 Wow-CaiCai/Coda）；HTDemucs 模型 MIT，CoreML 转换来自 huggingface.co/dexxdean/htdemucs-coreml；注入范式参考 lanrenwanji/coda-plugins。详见 ThirdPartyNotices.md。
 
 <!-- build retry: runner queue -->
+<!-- build retry 2 -->

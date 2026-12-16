@@ -30,10 +30,10 @@ enum ScrollActivity {
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { ScrollActivity.liveScrollDepth += 1 }
+                compatMainActorAssumeIsolated { ScrollActivity.liveScrollDepth += 1 }
             },
             center.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated {
+                compatMainActorAssumeIsolated {
                     ScrollActivity.liveScrollDepth = max(0, ScrollActivity.liveScrollDepth - 1)
                     ScrollActivity.lastScrollTime = ProcessInfo.processInfo.systemUptime
                 }

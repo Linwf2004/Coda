@@ -201,7 +201,7 @@ private final class MixCloudsView: PlatformView {
             .merge(with: PlayerService.shared.$showNowPlaying.removeDuplicates().map { _ in },
                    NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).map { _ in })
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in MainActor.assumeIsolated { self?.updateFlow() } }
+            .sink { [weak self] in compatMainActorAssumeIsolated { self?.updateFlow() } }
             .store(in: &observers)
     }
 
@@ -234,7 +234,7 @@ private final class MixCloudsView: PlatformView {
             self.tabVisibility = tabVisibility
             // The subject stores its value before sending it.
             tabObserver = tabVisibility?.isVisible.dropFirst().sink { [weak self] _ in
-                MainActor.assumeIsolated { self?.updateFlow() }
+                compatMainActorAssumeIsolated { self?.updateFlow() }
             }
         }
         if artworkChanged {
@@ -313,7 +313,7 @@ private final class MixCloudsView: PlatformView {
         while let view = ancestor {
             if let scroll = view as? UIScrollView {
                 scrollObservations.append(scroll.observe(\.contentOffset) { [weak self] _, _ in
-                    MainActor.assumeIsolated { self?.scrollMoved() }
+                    compatMainActorAssumeIsolated { self?.scrollMoved() }
                 })
             }
             ancestor = view.superview
@@ -333,7 +333,7 @@ private final class MixCloudsView: PlatformView {
                 macScrollObservers.append(center.addObserver(
                     forName: NSScrollView.willStartLiveScrollNotification, object: scroll, queue: .main
                 ) { [weak self] _ in
-                    MainActor.assumeIsolated {
+                    compatMainActorAssumeIsolated {
                         guard let self else { return }
                         self.macScrollSettle?.cancel()
                         guard !self.scrolling else { return }
@@ -344,7 +344,7 @@ private final class MixCloudsView: PlatformView {
                 macScrollObservers.append(center.addObserver(
                     forName: NSScrollView.didEndLiveScrollNotification, object: scroll, queue: .main
                 ) { [weak self] _ in
-                    MainActor.assumeIsolated {
+                    compatMainActorAssumeIsolated {
                         guard let self else { return }
                         self.macScrollSettle?.cancel()
                         self.scrolling = false
@@ -358,7 +358,7 @@ private final class MixCloudsView: PlatformView {
                 macScrollObservers.append(center.addObserver(
                     forName: NSView.boundsDidChangeNotification, object: clip, queue: .main
                 ) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.macScrollMoved() }
+                    compatMainActorAssumeIsolated { self?.macScrollMoved() }
                 })
             }
             ancestor = view.superview

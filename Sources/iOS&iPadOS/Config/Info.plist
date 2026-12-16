@@ -17,6 +17,14 @@
          Shared.xcconfig in favour of this flat, correct declaration. -->
     <key>UILaunchScreen</key>
     <dict/>
+    <!-- SwiftUI App lifecycle is scene-based; declare the manifest
+         explicitly (it was missing) so every OS creates the window scene
+         the same way. -->
+    <key>UIApplicationSceneManifest</key>
+    <dict>
+        <key>UIApplicationSupportsMultipleScenes</key>
+        <false/>
+    </dict>
     <key>UIBackgroundModes</key>
     <array>
         <string>audio</string>

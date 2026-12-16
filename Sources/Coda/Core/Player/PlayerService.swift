@@ -396,6 +396,7 @@ final class PlayerService: ObservableObject {
     }
 
     private init() {
+        BootLog.mark("PlayerService init")
         sleepTimer.onDeadlineReached = { [weak self] in
             PlaybackDiagnostics.note("sleep timer pause")
             self?.pause()
@@ -434,13 +435,13 @@ final class PlayerService: ObservableObject {
             forName: AVAudioSession.interruptionNotification,
             object: AVAudioSession.sharedInstance(), queue: .main
         ) { [weak self] note in
-            MainActor.assumeIsolated {
+            compatMainActorAssumeIsolated {
                 self?.handleAudioInterruption(note)
             }
         }
         // Pause when the output route disappears (headphones unplugged).
         NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
+            compatMainActorAssumeIsolated {
                 guard let self else { return }
                 let position = self.engine.currentPlaybackTime ?? self.progress
                 for reporter in self.platformReporters { reporter.flush(position: position) }
@@ -450,7 +451,7 @@ final class PlayerService: ObservableObject {
             forName: AVAudioSession.routeChangeNotification,
             object: AVAudioSession.sharedInstance(), queue: .main
         ) { [weak self] note in
-            MainActor.assumeIsolated {
+            compatMainActorAssumeIsolated {
                 guard let self,
                       let reasonValue = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
                       let reason = AVAudioSession.RouteChangeReason(rawValue: reasonValue) else { return }
@@ -465,12 +466,12 @@ final class PlayerService: ObservableObject {
             forName: AVAudioSession.mediaServicesWereResetNotification,
             object: AVAudioSession.sharedInstance(), queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.handleMediaServicesReset() }
+            compatMainActorAssumeIsolated { self?.handleMediaServicesReset() }
         }
         for (name, label) in [(UIApplication.didEnterBackgroundNotification, "background"),
                               (UIApplication.willEnterForegroundNotification, "foreground")] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
+                compatMainActorAssumeIsolated {
                     guard let self else { return }
                     PlaybackDiagnostics.note("app \(label) playing=\(self.isPlaying) engine=\(self.engine.state) "
                         + "resolving=\(self.trackResolution != nil) at=\(Int(self.progress))")

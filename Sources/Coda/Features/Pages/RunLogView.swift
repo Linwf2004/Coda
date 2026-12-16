@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 import UniformTypeIdentifiers
 
 /// Settings › 运行日志: read the run log, copy it, export it to a file, or clear it.
@@ -17,6 +20,18 @@ struct RunLogView: View {
             (category == nil || entry.category == category?.rawValue) && (!problemsOnly || entry.isProblem)
         }
         Form {
+            Section {
+                NavigationLink {
+                    BootLogView()
+                } label: {
+                    Label("启动日志", systemImage: "power")
+                }
+            } footer: {
+                Text("同步记录启动到首屏的每个阶段，保存在 Documents/coda-boot.log，启动闪退时看它停在哪一步。")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Group {
                 Section {
                     Button {
@@ -235,5 +250,34 @@ struct RunLogDocument: FileDocument {
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
         FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
+
+/// Settings › 运行日志 › 启动日志: the synchronous boot log, for launch crashes.
+struct BootLogView: View {
+    @State private var text = ""
+
+    var body: some View {
+        ScrollView {
+            Text(text.isEmpty ? "暂无记录" : text)
+                .font(.system(.caption, design: .monospaced))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+                .padding()
+        }
+        .navigationTitle("启动日志")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    #if os(iOS)
+                    UIPasteboard.general.string = text
+                    #endif
+                } label: {
+                    Label("复制", systemImage: "doc.on.doc")
+                }
+            }
+        }
+        .onAppear { text = BootLog.read() }
     }
 }

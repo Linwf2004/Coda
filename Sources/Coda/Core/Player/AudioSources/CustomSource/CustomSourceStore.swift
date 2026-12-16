@@ -74,6 +74,7 @@ final class CustomSourceStore: ObservableObject {
     private let fileURL: URL
 
     init(fileURL: URL = CodaDirectories.applicationSupport("CustomSources").appendingPathComponent("sources.json")) {
+        BootLog.mark("CustomSourceStore init")
         self.fileURL = fileURL
         if let data = try? Data(contentsOf: fileURL),
            let stored = try? JSONDecoder().decode([CustomSource].self, from: data) {

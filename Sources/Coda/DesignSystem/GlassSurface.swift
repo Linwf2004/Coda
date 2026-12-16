@@ -245,7 +245,7 @@ final class GlassPressMonitor: ObservableObject {
     private func install() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
-            MainActor.assumeIsolated { self?.handle(event) }
+            compatMainActorAssumeIsolated { self?.handle(event) }
             return event
         }
     }

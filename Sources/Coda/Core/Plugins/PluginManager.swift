@@ -181,7 +181,7 @@ final class PluginManager: ObservableObject {
         var indexes: [PluginIndex] = []
     }
 
-    private init() {}
+    private init() { BootLog.mark("PluginManager init") }
 
     // MARK: - Lifecycle
 

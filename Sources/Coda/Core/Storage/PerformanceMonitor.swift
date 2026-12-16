@@ -62,7 +62,7 @@ public final class PerformanceMonitor {
                      .performance, line)
 
         let timer = Timer(timeInterval: Self.sampleInterval, repeats: true) { _ in
-            MainActor.assumeIsolated { PerformanceMonitor.shared.tick() }
+            compatMainActorAssumeIsolated { PerformanceMonitor.shared.tick() }
         }
         // 允许系统把采样与其他唤醒合并，记录器自己不增加额外唤醒。
         timer.tolerance = 5
@@ -76,11 +76,11 @@ public final class PerformanceMonitor {
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification,
                                             object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { PerformanceMonitor.shared.thermalChanged() }
+            compatMainActorAssumeIsolated { PerformanceMonitor.shared.thermalChanged() }
         })
         observers.append(center.addObserver(forName: .NSProcessInfoPowerStateDidChange,
                                             object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated {
+            compatMainActorAssumeIsolated {
                 let on = ProcessInfo.processInfo.isLowPowerModeEnabled
                 RunLog.info(.performance, "低电量模式：\(on ? "开" : "关")")
             }
@@ -88,20 +88,20 @@ public final class PerformanceMonitor {
         #if os(iOS)
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification,
                                             object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { PerformanceMonitor.shared.setForeground(false) }
+            compatMainActorAssumeIsolated { PerformanceMonitor.shared.setForeground(false) }
         })
         observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification,
                                             object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { PerformanceMonitor.shared.setForeground(true) }
+            compatMainActorAssumeIsolated { PerformanceMonitor.shared.setForeground(true) }
         })
         #else
         observers.append(center.addObserver(forName: NSApplication.didHideNotification,
                                             object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { PerformanceMonitor.shared.setForeground(false) }
+            compatMainActorAssumeIsolated { PerformanceMonitor.shared.setForeground(false) }
         })
         observers.append(center.addObserver(forName: NSApplication.didUnhideNotification,
                                             object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { PerformanceMonitor.shared.setForeground(true) }
+            compatMainActorAssumeIsolated { PerformanceMonitor.shared.setForeground(true) }
         })
         #endif
     }
@@ -594,7 +594,7 @@ private final class ScrollFrameMeter: NSObject {
         let observer = CFRunLoopObserverCreateWithHandler(
             kCFAllocatorDefault, CFRunLoopActivity.entry.rawValue | CFRunLoopActivity.exit.rawValue,
             true, 0) { _, activity in
-            MainActor.assumeIsolated {
+            compatMainActorAssumeIsolated {
                 if activity == .entry { ScrollFrameMeter.shared.begin() } else { ScrollFrameMeter.shared.end() }
             }
         }
@@ -697,7 +697,7 @@ private final class MainRunLoopWatch: @unchecked Sendable {
         hangs.severe += 1
         guard now - lastReport >= 10 else { return }
         lastReport = now
-        let context = MainActor.assumeIsolated { () -> String in
+        let context = compatMainActorAssumeIsolated { () -> String in
             let player = PlayerService.shared
             var text = player.isPlaying ? "播放中" : "未播放"
             if player.showNowPlaying { text += " · 播放页打开" }

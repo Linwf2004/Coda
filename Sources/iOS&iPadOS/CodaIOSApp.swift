@@ -4,9 +4,16 @@ import CodaCore
 @main
 struct CodaIOSApp: App {
     @UIApplicationDelegateAdaptor(DownloadAppDelegate.self) private var downloadDelegate
+
+    init() {
+        BootLog.install()
+        BootLog.mark("App init")
+    }
+
     var body: some Scene {
         WindowGroup {
             IOSMainWindow()
+                .onAppear { BootLog.mark("首屏出现") }
         }
     }
 }
@@ -14,9 +21,13 @@ struct CodaIOSApp: App {
 final class DownloadAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        BootLog.mark("didFinishLaunching 开始")
         RunLog.recordLaunch()
+        BootLog.mark("RunLog 已记录")
         PerformanceMonitor.shared.start()
+        BootLog.mark("PerformanceMonitor 已启动")
         ShakeOrientationController.shared.activate()
+        BootLog.mark("ShakeOrientationController 已激活，didFinishLaunching 完成")
         return true
     }
 

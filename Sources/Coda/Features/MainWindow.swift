@@ -1116,7 +1116,7 @@ struct MainWindowConfigurator: NSViewRepresentable {
                     object: window,
                     queue: .main
                 ) { [weak self, weak window] _ in
-                    MainActor.assumeIsolated {
+                    compatMainActorAssumeIsolated {
                         guard let self, let window, self.window === window else { return }
                         self.reassertChromeState()
                         self.fullScreenUpdate?.cancel()
@@ -1146,7 +1146,7 @@ struct MainWindowConfigurator: NSViewRepresentable {
                     object: window,
                     queue: .main
                 ) { [weak self, weak window] _ in
-                    MainActor.assumeIsolated {
+                    compatMainActorAssumeIsolated {
                         guard let self, let window, self.window === window else { return }
                         self.refreshWindowVisibility()
                     }

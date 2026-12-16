@@ -500,6 +500,7 @@ final class SettingsManager: ObservableObject {
         }
     }
     private init() {
+        BootLog.mark("SettingsManager init")
         let defaults = UserDefaults.standard
         let storedQuality = defaults.string(forKey: Keys.quality).flatMap(AudioQuality.init) ?? .exhigh
         let storedHighest = defaults.bool(forKey: Keys.highestQuality)

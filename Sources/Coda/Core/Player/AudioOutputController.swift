@@ -60,7 +60,7 @@ final class AudioOutputController: ObservableObject {
             AudioObjectAddPropertyListenerBlock(
                 AudioObjectID(kAudioObjectSystemObject), &address, DispatchQueue.main
             ) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.refresh() }
+                compatMainActorAssumeIsolated { self?.refresh() }
             }
         }
     }

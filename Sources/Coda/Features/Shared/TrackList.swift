@@ -724,10 +724,10 @@ final class SpectrumBarsView: PlatformView {
         let center = NotificationCenter.default
         backgroundObservers = [
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.syncTimerState() }
+                compatMainActorAssumeIsolated { self?.syncTimerState() }
             },
             center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.syncTimerState() }
+                compatMainActorAssumeIsolated { self?.syncTimerState() }
             },
         ]
         #endif
@@ -814,7 +814,7 @@ final class SpectrumBarsView: PlatformView {
         startedAt = CACurrentMediaTime()
         // Common mode so the bars keep moving while a list is being scrolled.
         let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+            compatMainActorAssumeIsolated { self?.tick() }
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer

@@ -705,3 +705,20 @@ func compatRenderPlatformImage<Content: View>(_ content: Content, scale: CGFloat
 // 2026-12-16 (runs #4 attempt 1 and #5); no code change in this commit.
 // Retrigger: run #7 also failed to acquire an xcode-27 runner.
 // Retrigger: run #9 also failed to acquire an xcode-27 runner.
+
+// MARK: - MainActor.assumeIsolated (runtime check is iOS 17+)
+//
+// `MainActor.assumeIsolated` lowers to `swift_task_isCurrentExecutor`, a
+// strong import the iOS 15 concurrency runtime may not provide, which would
+// make dyld refuse to launch. Call sites all run on the main thread by
+// construction (timers, UIKit callbacks), so below iOS 17 the closure is
+// invoked directly after a main-thread precondition.
+func compatMainActorAssumeIsolated<T>(_ body: @MainActor () throws -> T) rethrows -> T {
+    if #available(iOS 17.0, macOS 14.0, *) {
+        return try MainActor.assumeIsolated(body)
+    }
+    dispatchPrecondition(condition: .onQueue(.main))
+    return try withoutActuallyEscaping(body) { escapable in
+        try unsafeBitCast(escapable, to: (() throws -> T).self)()
+    }
+}

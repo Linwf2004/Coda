@@ -1724,10 +1724,10 @@ private final class TabAccessoryGlassSync {
             let center = NotificationCenter.default
             observers = [
                 center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.stop() }
+                    compatMainActorAssumeIsolated { self?.stop() }
                 },
                 center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.resume() }
+                    compatMainActorAssumeIsolated { self?.resume() }
                 },
             ]
         }
@@ -1747,7 +1747,7 @@ private final class TabAccessoryGlassSync {
         guard timer == nil else { return }
         let timer = Timer(timeInterval: 0.4, repeats: true) { [weak self] timer in
             guard let self else { return timer.invalidate() }
-            MainActor.assumeIsolated { self.refresh() }
+            compatMainActorAssumeIsolated { self.refresh() }
         }
         timer.tolerance = 0.1
         // Common modes: the bar switches while the page is being scrolled.

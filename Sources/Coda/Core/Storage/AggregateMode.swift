@@ -40,7 +40,7 @@ final class AggregateMode: ObservableObject {
         guestProviders = Set((defaults.stringArray(forKey: Self.guestKey) ?? []).compactMap(MusicProvider.init(rawValue:)))
         order = Self.normalized(defaults.stringArray(forKey: Self.orderKey) ?? [])
         registryObserver = NotificationCenter.default.addObserver(forName: PlatformRegistry.didChange, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated {
+            compatMainActorAssumeIsolated {
                 let shared = AggregateMode.shared
                 shared.order = Self.normalized(shared.defaults.stringArray(forKey: Self.orderKey) ?? shared.order.map(\.rawValue))
             }

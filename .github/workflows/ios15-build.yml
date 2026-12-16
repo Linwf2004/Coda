@@ -18,14 +18,14 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
   VERSION: "0.1.7"
   BUILD_NUMBER: "104"
   RELEASE_TAG: "ios15-latest"
 
 jobs:
   build-ipa:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

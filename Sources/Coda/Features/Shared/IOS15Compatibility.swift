@@ -722,3 +722,5 @@ func compatMainActorAssumeIsolated<T>(_ body: @MainActor () throws -> T) rethrow
         try unsafeBitCast(escapable, to: (() throws -> T).self)()
     }
 }
+
+// Retrigger: xcode-27 runner not acquired on run #11.

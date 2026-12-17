@@ -341,7 +341,9 @@ struct NowPlayingView: View {
     /// Width of the active vertical division region (the Duo fold in a
     /// book-like pose), or 0 when flat or on systems without the API.
     private func divisionWidth(_ proxy: GeometryProxy) -> CGFloat {
-        #if os(iOS)
+        // reservedRegions is an iOS 27.1 SDK API; older SDKs (Xcode 26.x,
+        // Swift < 6.3) don't know the symbol even behind #available.
+        #if os(iOS) && compiler(>=6.3)
         if #available(iOS 27.1, *),
            let fold = proxy.reservedRegions(kind: .division).first,
            fold.frame.width < fold.frame.height {

@@ -69,6 +69,10 @@ struct AlbumDetailView: View {
                         .accessibilityLabel("重试")
                         .help("重试")
                 }
+            } else {
+                // ToolbarContentBuilder.buildIf is iOS 16+; keep an empty
+                // item so the conditional compiles for iOS 15.
+                ToolbarItem(placement: .primaryAction) { EmptyView() }
             }
         }
     }

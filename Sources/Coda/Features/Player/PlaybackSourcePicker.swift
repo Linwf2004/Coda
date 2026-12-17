@@ -122,6 +122,8 @@ struct PlaybackSourcePicker: View {
                             .disabled(search.isSearching || !search.hasUnasked)
                             .help("查询还没有结果的自定义音源，每个平台查到可用音质即停")
                     }
+                } else {
+                    ToolbarItem(placement: .primaryAction) { EmptyView() }
                 }
             }
             .disabled(player.isSwitchingAudioQuality)

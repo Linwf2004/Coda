@@ -99,6 +99,8 @@ struct DownloadedMusicView: View {
                     .disabled(isRemoving || (!isSelecting && displayed.isEmpty))
                     .accessibilityIdentifier("select-downloads")
                 }
+            } else {
+                ToolbarItem(placement: .primaryAction) { EmptyView() }
             }
         }
         .onChange(of: displayed.map(\.id)) { ids in

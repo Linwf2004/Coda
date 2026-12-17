@@ -31,6 +31,8 @@ struct LibraryView: View {
                     }
                     .accessibilityLabel("设置")
                 }
+            } else {
+                ToolbarItem(placement: .primaryAction) { EmptyView() }
             }
         }
         .sheet(isPresented: $showSettings) {

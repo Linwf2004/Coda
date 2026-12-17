@@ -172,6 +172,8 @@ private struct AppRootNavigationTitle: ViewModifier {
                             .animation(.easeInOut(duration: 0.2), value: mainTitleHidden)
                             .accessibilityHidden(!mainTitleHidden)
                     }
+                } else {
+                    ToolbarItem(placement: .principal) { EmptyView() }
                 }
             }
             // While the title shows under the bar, the bar draws nothing over
@@ -188,6 +190,8 @@ private struct AppRootNavigationTitle: ViewModifier {
                             .font(.headline)
                             .accessibilityAddTraits(.isHeader)
                     }
+                } else {
+                    ToolbarItem(placement: .principal) { EmptyView() }
                 }
             }
             #endif

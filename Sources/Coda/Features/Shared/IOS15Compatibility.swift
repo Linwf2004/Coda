@@ -725,3 +725,5 @@ func compatMainActorAssumeIsolated<T>(_ operation: @MainActor () throws -> T) re
     }
 }
 // Retrigger: run #18 cancelled in queue, no macos-26 runner acquired.
+
+// Retrigger CI: run 20 was cancelled while queued (no xcode-27 runner assigned).

@@ -65,7 +65,7 @@ static void CodaAIStemsSwizzle(Class cls, SEL original, SEL swizzled) {
 - (instancetype)codaAIStems_initWithURL:(NSURL *)URL
                                 options:(NSDictionary<NSString *, id> *)options {
     if (URL && CodaAIStemsIsHTTPURL(URL) && CodaAIStemsCaptureEnabled()) {
-        id headerFields = options[AVURLAssetHTTPHeaderFieldsKey];
+        id headerFields = options[@"AVURLAssetHTTPHeaderFieldsKey"];
         NSDictionary *headers = [headerFields isKindOfClass:[NSDictionary class]]
             ? headerFields : nil;
         CodaAIStemsCaptureStreamURL(URL.absoluteString, headers, 0);

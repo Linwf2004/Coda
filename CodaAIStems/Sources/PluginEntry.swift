@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 
@@ -26,6 +27,7 @@ final class PluginController: ObservableObject {
     private var settingsGesture: UILongPressGestureRecognizer?
     private var trackPollTimer: Timer?
     private var lastTrackIdentity: String?
+    private var mixerStateCancellable: AnyCancellable?
 
     private init() {}
 
@@ -96,18 +98,18 @@ final class PluginController: ObservableObject {
             root.view.backgroundColor = .clear
             window.rootViewController = root
 
+            // White waveform icon matching the player's bottom icon row
+            // (about 20pt, no capsule, no text); the 44pt frame keeps a
+            // comfortable tap target around the glyph.
             let button = UIButton(type: .system)
-            button.setTitle("伴奏", for: .normal)
-            button.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
-            button.setTitleColor(.white, for: .normal)
-            button.backgroundColor = UIColor.systemIndigo.withAlphaComponent(0.92)
-            button.layer.cornerRadius = 17
-            button.layer.shadowColor = UIColor.black.cgColor
-            button.layer.shadowOpacity = 0.25
-            button.layer.shadowRadius = 6
-            button.layer.shadowOffset = CGSize(width: 0, height: 2)
-            // Sized to sit in the player's bottom icon row by default.
-            button.frame = CGRect(x: 0, y: 0, width: 56, height: 34)
+            let symbol = UIImage(
+                systemName: "waveform",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .regular)
+            )
+            button.setImage(symbol, for: .normal)
+            button.backgroundColor = .clear
+            button.accessibilityLabel = "伴奏"
+            button.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
             button.addTarget(self, action: #selector(floatingButtonTapped), for: .touchUpInside)
 
             let longPress = UILongPressGestureRecognizer(target: self, action: #selector(floatingButtonLongPressed(_:)))
@@ -124,6 +126,22 @@ final class PluginController: ObservableObject {
         }
         overlayWindow?.isHidden = false
         positionFloatingButton()
+        updateFloatingButtonTint()
+        if mixerStateCancellable == nil {
+            mixerStateCancellable = StemMixerPlayer.shared.$isLoaded
+                .combineLatest(StemMixerPlayer.shared.$isPlaying)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _, _ in
+                    Task { @MainActor in self?.updateFloatingButtonTint() }
+                }
+        }
+    }
+
+    /// Pure white while accompaniment is active (stems loaded / dual-track
+    /// playing); 40% white like an unselected icon otherwise.
+    private func updateFloatingButtonTint() {
+        let active = StemMixerPlayer.shared.isLoaded || StemMixerPlayer.shared.isPlaying
+        floatingButton?.tintColor = UIColor.white.withAlphaComponent(active ? 1.0 : 0.4)
     }
 
     private func hideFloatingButton() {

@@ -13,6 +13,7 @@ SWIFT_SOURCES := \
 	Sources/PluginPrefs.swift \
 	Sources/HostBridge.swift \
 	Sources/StreamCapture.swift \
+	Sources/OnlineSeparation.swift \
 	Sources/StemModelManager.swift \
 	Sources/LocalStemSeparationEngine.swift \
 	Sources/StemMixerPlayer.swift \
@@ -37,7 +38,7 @@ $(BUILD)/CodaAIStems.dylib: $(SWIFT_SOURCES) $(BUILD)/Bootstrap.o | $(BUILD)
 		$(BUILD)/Bootstrap.o \
 		-framework UIKit -framework SwiftUI -framework AVFoundation \
 		-framework MediaPlayer -framework CoreML -framework Accelerate \
-		-framework UniformTypeIdentifiers \
+		-framework UniformTypeIdentifiers -framework Security \
 		-Xlinker -install_name -Xlinker @rpath/CodaAIStems.dylib
 	@echo "Built $@"
 	@file $@ || true

@@ -150,7 +150,30 @@ struct DualTrackView: View {
 
                 switch accompaniment.separationPhase {
                 case .idle:
-                    if let model = stemModels.activeInstalledModel {
+                    if SeparationSettings.method != .local {
+                        HStack {
+                            Label("在线分轨：\(SeparationSettings.method.label)",
+                                  systemImage: "cloud")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if accompaniment.matchResult?.resolvedURL != nil {
+                                Button("开始在线分轨") {
+                                    accompaniment.startLocalAISeparation()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(Color.accentColor)
+                                .controlSize(.small)
+                            } else {
+                                Button("下载当前歌曲并分轨") {
+                                    accompaniment.startDownloadCurrentSongAndSeparate()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(Color.accentColor)
+                                .controlSize(.small)
+                            }
+                        }
+                    } else if let model = stemModels.activeInstalledModel {
                         HStack {
                             Label("已就绪：\(model.name)", systemImage: "checkmark.seal.fill")
                                 .font(.caption)
@@ -206,11 +229,20 @@ struct DualTrackView: View {
                         Text(message)
                             .font(.caption)
                             .foregroundStyle(.orange)
-                        Button("重试分轨") {
-                            accompaniment.startLocalAISeparation()
+                        HStack(spacing: 10) {
+                            Button("重试分轨") {
+                                accompaniment.startLocalAISeparation()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            if SeparationSettings.method != .local {
+                                Button("切本地重试") {
+                                    accompaniment.retryWithLocalSeparation()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
                     }
                 }
 

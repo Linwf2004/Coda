@@ -6,6 +6,14 @@ import SwiftUI
 struct PluginSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var controller = PluginController.shared
+    @State private var method: SeparationMethod = SeparationSettings.method
+    @State private var replicateModel = SeparationSettings.replicateModel
+    @State private var replicateToken = ""
+    @State private var hfSpace = SeparationSettings.huggingFaceSpace
+    @State private var hfToken = ""
+    @State private var customURL = SeparationSettings.customAPIURL
+    @State private var customModel = SeparationSettings.customModel
+    @State private var customKey = ""
 
     var body: some View {
         NavigationStack {
@@ -29,6 +37,80 @@ struct PluginSettingsView: View {
                 }
 
                 if controller.isEnabled {
+                    Section {
+                        Picker("分轨方式", selection: $method) {
+                            ForEach(SeparationMethod.allCases) { item in
+                                Text(item.label).tag(item)
+                            }
+                        }
+                        .onChange(of: method) { _, value in
+                            SeparationSettings.method = value
+                        }
+                        switch method {
+                        case .local:
+                            Text("本地 CoreML 分轨，不上传歌曲。需要先下载本地模型（约 233 MB）。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        case .replicate:
+                            TextField("模型（默认 ryan5453/demucs）", text: $replicateModel)
+                                .autocorrectionDisabled()
+                                .onChange(of: replicateModel) { _, value in
+                                    SeparationSettings.replicateModel = value
+                                }
+                            SecureField(SeparationSettings.replicateToken == nil
+                                        ? "Replicate API token" : "Replicate API token（已保存，输入可覆盖）",
+                                        text: $replicateToken)
+                                .onChange(of: replicateToken) { _, value in
+                                    if !value.isEmpty {
+                                        SeparationSettings.replicateToken = value
+                                    }
+                                }
+                            Text("整首歌曲上传到 Replicate 分轨，按计算秒数计费，一首歌预计约 0.03–0.08 美元（以模型页现价为准）。Token 存 Keychain。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        case .huggingFace:
+                            TextField("Space 地址（owner/name 或完整 URL）", text: $hfSpace)
+                                .autocorrectionDisabled()
+                                .onChange(of: hfSpace) { _, value in
+                                    SeparationSettings.huggingFaceSpace = value
+                                }
+                            SecureField(SeparationSettings.huggingFaceToken == nil
+                                        ? "HF token（可选）" : "HF token（已保存，输入可覆盖）",
+                                        text: $hfToken)
+                                .onChange(of: hfToken) { _, value in
+                                    if !value.isEmpty {
+                                        SeparationSettings.huggingFaceToken = value
+                                    }
+                                }
+                            Text("免费社区 Space，无需 token 也可试；服务会休眠/排队/变更，不稳定，失败可换 Space 地址或切本地。整首歌曲会上传到该 Space。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        case .custom:
+                            TextField("API 地址（https://…）", text: $customURL)
+                                .autocorrectionDisabled()
+                                .keyboardType(.URL)
+                                .onChange(of: customURL) { _, value in
+                                    SeparationSettings.customAPIURL = value
+                                }
+                            TextField("模型名", text: $customModel)
+                                .autocorrectionDisabled()
+                                .onChange(of: customModel) { _, value in
+                                    SeparationSettings.customModel = value
+                                }
+                            SecureField(SeparationSettings.customAPIKey == nil
+                                        ? "API Key" : "API Key（已保存，输入可覆盖）",
+                                        text: $customKey)
+                                .onChange(of: customKey) { _, value in
+                                    if !value.isEmpty {
+                                        SeparationSettings.customAPIKey = value
+                                    }
+                                }
+                            Text("协议：POST multipart（file=音频，model=模型名，Authorization: Bearer Key），返回 vocals_url/accompaniment_url 或 task_id+status_url 轮询。详见 README。Key 存 Keychain。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    } header: {
+                        Text("分轨方式")
+                    } footer: {
+                        Text("在线方式只在点分轨时上传整首歌曲；开关关闭时不上传、不轮询。")
+                    }
+
                     Section("模型") {
                         NavigationLink {
                             StemModelsManagementPage()

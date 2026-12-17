@@ -25,6 +25,58 @@
 
 模型下载（1.0.1 起）：分块写入（不再逐字节读），优先走镜像 hf-mirror.com、失败自动切官方 huggingface.co，大文件 6 连接 Range 并行分段（服务端不支持 Range 自动退单连接），界面显示当前源、实时速度与预计剩余时间。取消/失败/杀 App 后未完成部分保留在 `Documents/CodaAIStems/Downloads/`，再次下载断点续传；不想续传时在模型页点「清除未完成下载」。每个文件下完按精确字节数校验，大小不符不安装。
 
+## 分轨方式：本地 / 在线（1.0.2 起，设置里切换，默认本地）
+
+三指长按进设置 →「分轨方式」。在线方式把整首歌曲上传云端分轨，下载人声+伴奏轨进同一分轨缓存，双轨播放不变；上传/排队/分轨/下载分阶段显示进度，可取消，失败可一键切本地重试。开关关闭时不上传、不轮询。Token/Key 存 Keychain，不进明文文件。
+
+- **本地**：CoreML（ANE+GPU+CPU），不上传，需下载模型。
+- **Replicate 在线**：填 API token，模型默认 `ryan5453/demucs`（公开 Demucs，可改 `owner/name` 或 `owner/name:版本id`）。按计算秒数计费，一首歌预计约 0.03–0.08 美元，以模型页现价为准。
+- **HuggingFace 免费**：Gradio Space queue API，默认 Space `owiedotch/demucs-stem-separation`，可改地址（`owner/name` 或完整 URL），HF token 可选。免费社区服务会休眠/排队/变更，不稳定。
+- **自定义 API**：填 API 地址、API Key、模型名，协议如下。
+
+### 自定义 API 协议
+
+请求：`POST {API地址}`，`multipart/form-data`，字段 `file`=音频文件、`model`=模型名，请求头 `Authorization: Bearer <API Key>`。
+
+响应 JSON 二选一：
+
+1. 直接完成：`{"vocals_url": "https://…/vocals.mp3", "accompaniment_url": "https://…/no_vocals.mp3"}`
+2. 异步任务：`{"task_id": "…", "status_url": "https://…/tasks/…"}`，插件 GET `status_url`（带同一 Authorization）轮询，直到 `{"status": "succeeded", "vocals_url": …, "accompaniment_url": …}`；`status:"failed"` 带 `error` 字段显示失败原因。
+
+字段名容错：人声认 `vocals`/`vocals_url`，伴奏认 `accompaniment`/`no_vocals`/`instrumental`（及各自 `_url` 后缀）；也可返回四轨 `drums/bass/other`，插件本地合成伴奏。
+
+最小服务端示例（自己有 GPU 机器时，FastAPI + Demucs 一行命令包装）：
+
+```python
+# pip install fastapi uvicorn python-multipart demucs
+import subprocess, uuid, pathlib
+from fastapi import FastAPI, UploadFile, Header, HTTPException
+from fastapi.staticfiles import StaticFiles
+
+app = FastAPI()
+out = pathlib.Path("out"); out.mkdir(exist_ok=True)
+app.mount("/files", StaticFiles(directory=out), name="files")
+API_KEY = "改成你的key"
+
+@app.post("/separate")
+async def separate(file: UploadFile, model: str = "htdemucs",
+                   authorization: str = Header(default="")):
+    if authorization != f"Bearer {API_KEY}":
+        raise HTTPException(401)
+    job = uuid.uuid4().hex
+    src = out / f"{job}-{file.filename}"
+    src.write_bytes(await file.read())
+    subprocess.run(["demucs", "-n", model, "--two-stems=vocals", "--mp3",
+                    "-o", str(out / job), str(src)], check=True)
+    stem_dir = next((out / job).rglob("vocals.mp3")).parent
+    base = f"/files/{stem_dir.relative_to(out)}"
+    return {"vocals_url": f"{base}/vocals.mp3",
+            "accompaniment_url": f"{base}/no_vocals.mp3"}
+# uvicorn server:app --host 0.0.0.0 --port 8000（前面再套 https 反代）
+```
+
+返回相对路径也可以，插件按 API 地址解析。
+
 ## 下载当前歌曲并分轨（不用播完，1.0.2 起）
 
 宿主是按需 Range 流式播放、播完才提交完整缓存，只靠扫缓存就必须播完。1.0.2 起插件在注入时 hook `AVURLAsset` 创建与带 Range 的音频请求，捕获当前歌曲的流地址（**只存内存、只记最近几条、不落盘不外传、开关关时不捕获且清空**）。双轨页没找到完整本地文件时点「下载当前歌曲并分轨」：插件用捕获的地址并行 Range 全速下载整首（进度/速度/可取消，服务端不支持 Range 自动单连接），校验时长与当前歌曲 ±3 秒对得上才分轨，对不上丢弃并提示。下载的歌曲存在 `Documents/CodaAIStems/Downloads/Songs/` 并记住，下次同歌直接用。没捕获到地址时（例如注入前本首已在播）切歌或重播本首再点。加密格式流（mflac/qmc 等）下载下来也无法分轨，会如实提示。

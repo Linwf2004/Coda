@@ -97,7 +97,8 @@ final class AccompanimentCoordinator: ObservableObject {
             return
         }
         let models = StemModelManager.shared
-        guard let model = models.activeInstalledModel else {
+        let model = models.activeInstalledModel
+        if SeparationSettings.method == .local, model == nil {
             separationPhase = .failed(LocalStemSeparationEngine.SeparationError.modelNotInstalled.localizedDescription)
             return
         }
@@ -140,7 +141,8 @@ final class AccompanimentCoordinator: ObservableObject {
             return
         }
         let models = StemModelManager.shared
-        guard let model = models.activeInstalledModel else {
+        let model = models.activeInstalledModel
+        if SeparationSettings.method == .local, model == nil {
             separationPhase = .failed(LocalStemSeparationEngine.SeparationError.modelNotInstalled.localizedDescription)
             return
         }
@@ -274,30 +276,69 @@ final class AccompanimentCoordinator: ObservableObject {
         startLocalAISeparation(with: finalURL)
     }
 
+    /// Last audio file a separation was attempted on, for one-tap
+    /// local retry after an online failure.
+    private var lastSeparation: (track: NowPlayingTrack, url: URL)?
+
+    func retryWithLocalSeparation() {
+        guard PluginPrefs.isEnabled, let last = lastSeparation else { return }
+        guard let model = StemModelManager.shared.activeInstalledModel else {
+            separationPhase = .failed(LocalStemSeparationEngine.SeparationError.modelNotInstalled.localizedDescription)
+            return
+        }
+        beginSeparation(track: last.track, localAudioURL: last.url,
+                        model: model, forceLocal: true)
+    }
+
     private func beginSeparation(track: NowPlayingTrack, localAudioURL: URL,
-                                 model: StemModelDescriptor) {
+                                 model: StemModelDescriptor?,
+                                 forceLocal: Bool = false) {
         separationTask?.cancel()
         let models = StemModelManager.shared
         localFileAvailable = true
-        let compiledURL = models.compiledModelURL(for: model.id)
-        let modelURL = FileManager.default.fileExists(atPath: compiledURL.path)
-            ? compiledURL
-            : models.packageModelURL(for: model.id)
+        lastSeparation = (track, localAudioURL)
         let key = track.trackKey
         let cacheRoot = models.stemCacheDirectory
+        let method = forceLocal ? SeparationMethod.local : SeparationSettings.method
+        let startedAt = Date()
 
-        separationPhase = .running(progress: 0.01, status: "正在准备本地音频…")
+        separationPhase = .running(progress: 0.01, status: "正在准备音频…")
         separationTask = Task {
             do {
-                let separated = try await LocalStemSeparationEngine.shared.separate(
-                    audioURL: localAudioURL,
-                    trackKey: key,
-                    modelID: model.id,
-                    modelURL: modelURL,
-                    cacheRoot: cacheRoot
-                ) { progress, status in
-                    Task { @MainActor in
-                        self.separationPhase = .running(progress: progress, status: status)
+                let separated: (result: SeparatedStemsResult, directory: URL)
+                if method != .local {
+                    separated = try await OnlineStemSeparator.separate(
+                        audioURL: localAudioURL, trackKey: key,
+                        cacheRoot: cacheRoot, method: method
+                    ) { progress, status in
+                        Task { @MainActor in
+                            self.separationPhase = .running(progress: progress, status: status)
+                        }
+                    }
+                } else {
+                    guard let model else {
+                        throw LocalStemSeparationEngine.SeparationError.modelNotInstalled
+                    }
+                    let compiledURL = models.compiledModelURL(for: model.id)
+                    let modelURL = FileManager.default.fileExists(atPath: compiledURL.path)
+                        ? compiledURL
+                        : models.packageModelURL(for: model.id)
+                    separated = try await LocalStemSeparationEngine.shared.separate(
+                        audioURL: localAudioURL,
+                        trackKey: key,
+                        modelID: model.id,
+                        modelURL: modelURL,
+                        cacheRoot: cacheRoot
+                    ) { progress, status in
+                        Task { @MainActor in
+                            var text = status
+                            if progress > 0.15, progress < 1 {
+                                let elapsed = Date().timeIntervalSince(startedAt)
+                                let remaining = elapsed / progress * (1 - progress)
+                                text += "（预计剩余约 \(Int(remaining.rounded())) 秒）"
+                            }
+                            self.separationPhase = .running(progress: progress, status: text)
+                        }
                     }
                 }
                 guard !Task.isCancelled else { return }

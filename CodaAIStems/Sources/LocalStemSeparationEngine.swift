@@ -129,7 +129,7 @@ actor LocalStemSeparationEngine {
         var weightSum = [Float](repeating: 0, count: totalSamples)
 
         // Smooth cosine-tapered overlap-add window to prevent chunk boundary seams.
-        let overlap = max(segmentSamples / 4, 22_050)
+        let overlap = max(segmentSamples / 8, 11_025)
         let strideLen = max(segmentSamples - overlap, segmentSamples / 2)
         let window = makeOverlapWindow(length: segmentSamples, fade: overlap / 2)
 
@@ -253,8 +253,8 @@ actor LocalStemSeparationEngine {
     private func loadOrReuseModel(id: String, url: URL) throws -> MLModel {
         if loadedModelID == id, let loadedModel { return loadedModel }
         let config = MLModelConfiguration()
-        // GPU + CPU offers the best accuracy & memory balance for HTDemucs on Apple Silicon & iOS.
-        config.computeUnits = .cpuAndGPU
+        // All compute units (ANE + GPU + CPU) for the fastest local run.
+        config.computeUnits = .all
         let model = try MLModel(contentsOf: url, configuration: config)
         loadedModel = model
         loadedModelID = id

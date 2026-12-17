@@ -138,13 +138,14 @@ final class PluginController: ObservableObject {
         button.center = Self.clampedButtonCenter(center, in: bounds, buttonSize: button.bounds.size)
     }
 
-    /// Keep the button clear of the Dynamic Island / status bar at the top
-    /// and the host tab bar + mini player at the bottom.
+    /// Keep the button clear of the Dynamic Island / status bar at the top;
+    /// the bottom only keeps it on screen so the default bottom-centre
+    /// anchor (y ≈ 92%) and dragging there both work.
     static func clampedButtonCenter(_ center: CGPoint, in bounds: CGRect, buttonSize: CGSize) -> CGPoint {
         let halfW = buttonSize.width / 2
         let halfH = buttonSize.height / 2
         let x = min(max(center.x, halfW + 6), bounds.width - halfW - 6)
-        let y = min(max(center.y, 70 + halfH), bounds.height - 120 - halfH)
+        let y = min(max(center.y, 70 + halfH), bounds.height - halfH - 10)
         return CGPoint(x: x, y: y)
     }
 

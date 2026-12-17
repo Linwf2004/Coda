@@ -32,8 +32,11 @@ final class AccompanimentCoordinator: ObservableObject {
     /// Full matching outcome for the current song: resolved file, or
     /// duration-close candidates to pick from, plus scan diagnostics.
     @Published private(set) var matchResult: LocalMatchResult?
+    /// Stream URLs captured for recent playback (in memory only).
+    @Published private(set) var capturedStreamCount = 0
 
     private var separationTask: Task<Void, Never>?
+    private var downloadTask: Task<Void, Never>?
 
     private init() {}
 
@@ -71,6 +74,7 @@ final class AccompanimentCoordinator: ObservableObject {
         }.value
         matchResult = result
         localFileAvailable = result.resolvedURL != nil
+        capturedStreamCount = StreamURLCapture.shared.count
         if case .running = separationPhase { return }
         if let cached = await LocalStemSeparationEngine.shared.cachedResult(
             for: track.trackKey,
@@ -122,6 +126,101 @@ final class AccompanimentCoordinator: ObservableObject {
                 separationPhase = .failed("没找到这首歌的本地音频文件。先在 Coda 里下载这首歌，或完整播放一遍让它缓存完整，再点「重新扫描」；也可以手动选择音频文件。")
             }
         }
+    }
+
+    /// Downloads the whole current song from its captured stream URL
+    /// (parallel Range, progress/speed/cancel), validates the duration
+    /// against the current song, then separates it. This is the main
+    /// path when no complete local file exists yet: it does not depend
+    /// on the host cache and does not require playing the song through.
+    func startDownloadCurrentSongAndSeparate() {
+        guard PluginPrefs.isEnabled else { return }
+        guard let track = HostBridge.nowPlaying() else {
+            separationPhase = .failed("没有正在播放的歌曲，请先在 Coda 里播放一首歌。")
+            return
+        }
+        let models = StemModelManager.shared
+        guard let model = models.activeInstalledModel else {
+            separationPhase = .failed(LocalStemSeparationEngine.SeparationError.modelNotInstalled.localizedDescription)
+            return
+        }
+        let candidates = StreamURLCapture.shared.candidates()
+        capturedStreamCount = candidates.count
+        guard !candidates.isEmpty else {
+            separationPhase = .failed(SongDownloadError.noCapturedURL.localizedDescription)
+            return
+        }
+        downloadTask?.cancel()
+        separationPhase = .running(progress: 0.01, status: "正在下载当前歌曲…")
+        downloadTask = Task {
+            var lastError: Error = SongDownloadError.noCapturedURL
+            // Most plausible captured URL first; a stale/wrong one fails
+            // probe or duration validation and the next is tried.
+            for record in candidates.prefix(3) {
+                if Task.isCancelled { break }
+                do {
+                    let probe = try await SongDownloader.probe(record: record)
+                    let songsDir = PluginDirs.downloads
+                        .appendingPathComponent("Songs", isDirectory: true)
+                    let destination = songsDir.appendingPathComponent(
+                        "\(track.trackKey).\(probe.fileExtension)")
+                    if !(HostBridge.isReadableAudioFile(destination)
+                         && Self.durationMatches(destination, track: track)) {
+                        let tracker = DownloadSpeedTracker()
+                        tracker.resetBaseline(totalDownloaded: 0)
+                        try await SongDownloader.download(
+                            record: record, probe: probe,
+                            destination: destination
+                        ) { received in
+                            let speed = tracker.update(totalDownloaded: received)
+                            let fraction = probe.totalBytes > 0
+                                ? Double(received) / Double(probe.totalBytes) : 0
+                            Task { @MainActor in
+                                guard case .running = self.separationPhase else { return }
+                                self.separationPhase = .running(
+                                    progress: max(0.01, fraction),
+                                    status: "正在下载当前歌曲 \(Int(fraction * 100))% · \(String(format: "%.1f", speed / 1_000_000)) MB/s")
+                            }
+                        }
+                    }
+                    guard HostBridge.isReadableAudioFile(destination) else {
+                        try? FileManager.default.removeItem(at: destination)
+                        throw SongDownloadError.unreadable
+                    }
+                    guard Self.durationMatches(destination, track: track) else {
+                        try? FileManager.default.removeItem(at: destination)
+                        throw SongDownloadError.durationMismatch
+                    }
+                    HostBridge.rememberChoice(destination, for: track)
+                    var updated = self.matchResult ?? LocalMatchResult()
+                    updated.resolvedURL = destination
+                    updated.candidates = []
+                    self.matchResult = updated
+                    self.localFileAvailable = true
+                    self.beginSeparation(track: track, localAudioURL: destination,
+                                         model: model)
+                    return
+                } catch is CancellationError {
+                    self.separationPhase = .idle
+                    return
+                } catch {
+                    lastError = error
+                }
+            }
+            if Task.isCancelled {
+                self.separationPhase = .idle
+            } else {
+                self.separationPhase = .failed(
+                    (lastError as? LocalizedError)?.errorDescription
+                        ?? "下载当前歌曲失败：\(lastError.localizedDescription)")
+            }
+        }
+    }
+
+    private static func durationMatches(_ url: URL, track: NowPlayingTrack) -> Bool {
+        guard track.duration > 0 else { return true }
+        guard let duration = HostBridge.audioDuration(of: url) else { return false }
+        return abs(duration - track.duration) <= 3.0
     }
 
     /// User picked one of the ambiguous candidates: remember it for this
@@ -214,6 +313,8 @@ final class AccompanimentCoordinator: ObservableObject {
     }
 
     func cancelLocalAISeparation() {
+        downloadTask?.cancel()
+        downloadTask = nil
         separationTask?.cancel()
         separationTask = nil
         separationPhase = .idle
@@ -223,6 +324,8 @@ final class AccompanimentCoordinator: ObservableObject {
     /// separation, and release the CoreML model. Downloaded models and
     /// the stem cache stay on disk.
     func handlePluginDisabled() {
+        StreamURLCapture.shared.clear()
+        capturedStreamCount = 0
         cancelLocalAISeparation()
         StemMixerPlayer.shared.stop()
         Task { await LocalStemSeparationEngine.shared.unloadModel() }

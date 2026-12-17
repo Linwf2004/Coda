@@ -41,7 +41,7 @@ struct DualTrackView: View {
             if let hint = result.encryptedHint {
                 return hint
             }
-            return "还没找到这首歌的本地音频文件。先在 Coda 里下载这首歌，或完整播放一遍让它缓存完整，再点「重新扫描」；也可以手动选择音频文件。"
+            return "还没找到这首歌的完整本地文件。不用播完：点「下载当前歌曲并分轨」，插件会把整首歌下载下来再分轨；也可以手动选择音频文件。"
         }
         switch accompaniment.localFileAvailable {
         case .some(true):
@@ -156,12 +156,21 @@ struct DualTrackView: View {
                                 .font(.caption)
                                 .foregroundStyle(.green)
                             Spacer()
-                            Button("开始 AI 分轨") {
-                                accompaniment.startLocalAISeparation()
+                            if accompaniment.matchResult?.resolvedURL != nil {
+                                Button("开始 AI 分轨") {
+                                    accompaniment.startLocalAISeparation()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(Color.accentColor)
+                                .controlSize(.small)
+                            } else {
+                                Button("下载当前歌曲并分轨") {
+                                    accompaniment.startDownloadCurrentSongAndSeparate()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(Color.accentColor)
+                                .controlSize(.small)
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(Color.accentColor)
-                            .controlSize(.small)
                         }
                     } else {
                         Text("尚未下载本地 AI 模型。点「模型管理」按需下载开源 HTDemucs 模型（约 233 MB）或导入本地 CoreML 模型，下载不会自动开始。")
@@ -241,6 +250,22 @@ struct DualTrackView: View {
                     diagnosticsView(track: track, result: result)
                 }
 
+                if unresolved {
+                    Button {
+                        accompaniment.startDownloadCurrentSongAndSeparate()
+                    } label: {
+                        Label("下载当前歌曲并分轨（不用播完）", systemImage: "arrow.down.circle")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.accentColor)
+                    .controlSize(.small)
+                    if accompaniment.capturedStreamCount == 0 {
+                        Text("还没捕获到当前歌曲的流地址：切歌或重播本首后再点下载。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 HStack(spacing: 10) {
                     Button {
                         showAudioImporter = true
@@ -313,6 +338,9 @@ struct DualTrackView: View {
             Text("匹配诊断（截图反馈时带上这块）")
                 .font(.caption.weight(.semibold))
             Text("当前歌曲：\(track.title) · \(track.artist) · \(formatClock(track.duration))")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            Text("已捕获流地址：\(accompaniment.capturedStreamCount) 条")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
             ForEach(result.diagnostics.summaryLines, id: \.self) { line in

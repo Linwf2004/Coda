@@ -546,6 +546,7 @@ final class SegmentedDownloader: NSObject, URLSessionDataDelegate, @unchecked Se
     private let sidecarURL: URL
     private let expectedBytes: Int64
     private let requestedSegments: Int
+    private let headers: [String: String]
     private let onProgress: @Sendable (Int64) -> Void
 
     private var segments: [Segment] = []
@@ -559,12 +560,14 @@ final class SegmentedDownloader: NSObject, URLSessionDataDelegate, @unchecked Se
     private let lock = NSLock()
 
     init(url: URL, partURL: URL, expectedBytes: Int64, segmentCount: Int,
+         headers: [String: String] = [:],
          onProgress: @escaping @Sendable (Int64) -> Void) {
         self.url = url
         self.partURL = partURL
         self.sidecarURL = URL(fileURLWithPath: partURL.path + ".json")
         self.expectedBytes = expectedBytes
         self.requestedSegments = max(1, segmentCount)
+        self.headers = headers
         self.onProgress = onProgress
         super.init()
     }
@@ -708,6 +711,12 @@ final class SegmentedDownloader: NSObject, URLSessionDataDelegate, @unchecked Se
             }
             var request = URLRequest(url: url)
             request.cachePolicy = .reloadIgnoringLocalCacheData
+            for (field, value) in headers {
+                request.setValue(value, forHTTPHeaderField: field)
+            }
+            // Marks our own downloads so the stream-URL capture hook
+            // never records them.
+            request.setValue("1", forHTTPHeaderField: "X-CodaAIStems-Download")
             request.setValue("bytes=\(segments[i].offset)-\(segments[i].end)",
                              forHTTPHeaderField: "Range")
             request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")

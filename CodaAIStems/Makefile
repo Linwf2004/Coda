@@ -12,6 +12,7 @@ SWIFTFLAGS := -target $(TARGET) -sdk $(SDK) -O -swift-version 5
 SWIFT_SOURCES := \
 	Sources/PluginPrefs.swift \
 	Sources/HostBridge.swift \
+	Sources/StreamCapture.swift \
 	Sources/StemModelManager.swift \
 	Sources/LocalStemSeparationEngine.swift \
 	Sources/StemMixerPlayer.swift \

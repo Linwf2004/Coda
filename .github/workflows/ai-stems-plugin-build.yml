@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  RELEASE_TAG: "ai-stems-v1.0.1"
+  RELEASE_TAG: "ai-stems-v1.0.2"
 
 jobs:
   build-dylib:
@@ -34,7 +34,7 @@ jobs:
           file CodaAIStems/build/CodaAIStems.dylib
           otool -D CodaAIStems/build/CodaAIStems.dylib
           ls -lh CodaAIStems/build/CodaAIStems.dylib
-          strings CodaAIStems/build/CodaAIStems.dylib | grep -F "CodaVer|AIStems|1.0.1"
+          strings CodaAIStems/build/CodaAIStems.dylib | grep -F "CodaVer|AIStems|1.0.2"
 
       - name: Publish release
         if: success()
@@ -46,7 +46,7 @@ jobs:
           fi
           gh release create "$RELEASE_TAG" \
             --target "$GITHUB_SHA" \
-            --title "CodaAIStems 1.0.1：AI 本地伴奏双轨插件（模型下载加速）" \
+            --title "CodaAIStems 1.0.2：AI 本地伴奏双轨插件（缓存歌曲识别修复）" \
             --notes "独立注入 dylib 插件（arm64，iOS 16.2+，未签名）：放进 Coda 的 Frameworks/ 并加 LC_LOAD_DYLIB @rpath/CodaAIStems.dylib 后重签。注入后三指长按打开设置，开启后点「伴奏」悬浮按钮进双轨页；模型按需手动下载，未预置。详见 CodaAIStems/README.md。" \
             "CodaAIStems/build/CodaAIStems.dylib"
 

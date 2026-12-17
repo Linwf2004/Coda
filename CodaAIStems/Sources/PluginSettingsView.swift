@@ -43,7 +43,7 @@ struct PluginSettingsView: View {
                                 Text(item.label).tag(item)
                             }
                         }
-                        .onChange(of: method) { _, value in
+                        .onChange(of: method) { value in
                             SeparationSettings.method = value
                         }
                         switch method {
@@ -53,13 +53,13 @@ struct PluginSettingsView: View {
                         case .replicate:
                             TextField("模型（默认 ryan5453/demucs）", text: $replicateModel)
                                 .autocorrectionDisabled()
-                                .onChange(of: replicateModel) { _, value in
+                                .onChange(of: replicateModel) { value in
                                     SeparationSettings.replicateModel = value
                                 }
                             SecureField(SeparationSettings.replicateToken == nil
                                         ? "Replicate API token" : "Replicate API token（已保存，输入可覆盖）",
                                         text: $replicateToken)
-                                .onChange(of: replicateToken) { _, value in
+                                .onChange(of: replicateToken) { value in
                                     if !value.isEmpty {
                                         SeparationSettings.replicateToken = value
                                     }
@@ -69,13 +69,13 @@ struct PluginSettingsView: View {
                         case .huggingFace:
                             TextField("Space 地址（owner/name 或完整 URL）", text: $hfSpace)
                                 .autocorrectionDisabled()
-                                .onChange(of: hfSpace) { _, value in
+                                .onChange(of: hfSpace) { value in
                                     SeparationSettings.huggingFaceSpace = value
                                 }
                             SecureField(SeparationSettings.huggingFaceToken == nil
                                         ? "HF token（可选）" : "HF token（已保存，输入可覆盖）",
                                         text: $hfToken)
-                                .onChange(of: hfToken) { _, value in
+                                .onChange(of: hfToken) { value in
                                     if !value.isEmpty {
                                         SeparationSettings.huggingFaceToken = value
                                     }
@@ -86,18 +86,18 @@ struct PluginSettingsView: View {
                             TextField("API 地址（https://…）", text: $customURL)
                                 .autocorrectionDisabled()
                                 .keyboardType(.URL)
-                                .onChange(of: customURL) { _, value in
+                                .onChange(of: customURL) { value in
                                     SeparationSettings.customAPIURL = value
                                 }
                             TextField("模型名", text: $customModel)
                                 .autocorrectionDisabled()
-                                .onChange(of: customModel) { _, value in
+                                .onChange(of: customModel) { value in
                                     SeparationSettings.customModel = value
                                 }
                             SecureField(SeparationSettings.customAPIKey == nil
                                         ? "API Key" : "API Key（已保存，输入可覆盖）",
                                         text: $customKey)
-                                .onChange(of: customKey) { _, value in
+                                .onChange(of: customKey) { value in
                                     if !value.isEmpty {
                                         SeparationSettings.customAPIKey = value
                                     }

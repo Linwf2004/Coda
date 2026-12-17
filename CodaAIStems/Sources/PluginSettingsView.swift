@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// Plugin settings: the master switch, model management (only while the
-/// plugin is on), and usage notes. Reached by three-finger long press or
-/// long-pressing the floating button.
+/// Plugin settings: the master switch, separation method (local /
+/// Replicate / HuggingFace / custom API), model management (only while
+/// the plugin is on), and usage notes. Reached by three-finger long
+/// press or long-pressing the floating button. Tokens/keys go to the
+/// Keychain, never to a plist.
 struct PluginSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var controller = PluginController.shared
@@ -25,7 +27,7 @@ struct PluginSettingsView: View {
                     )) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("AI 本地伴奏双轨")
-                            Text("开启后显示「伴奏」悬浮按钮；关闭后全部界面隐藏，不下载/不加载模型、不跑分轨")
+                            Text("开启后显示「伴奏」悬浮按钮；关闭后全部界面隐藏，不下载/不加载模型、不跑分轨、不捕获流地址")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -46,65 +48,7 @@ struct PluginSettingsView: View {
                         .onChange(of: method) { value in
                             SeparationSettings.method = value
                         }
-                        switch method {
-                        case .local:
-                            Text("本地 CoreML 分轨，不上传歌曲。需要先下载本地模型（约 233 MB）。")
-                                .font(.caption).foregroundStyle(.secondary)
-                        case .replicate:
-                            TextField("模型（默认 ryan5453/demucs）", text: $replicateModel)
-                                .autocorrectionDisabled()
-                                .onChange(of: replicateModel) { value in
-                                    SeparationSettings.replicateModel = value
-                                }
-                            SecureField(SeparationSettings.replicateToken == nil
-                                        ? "Replicate API token" : "Replicate API token（已保存，输入可覆盖）",
-                                        text: $replicateToken)
-                                .onChange(of: replicateToken) { value in
-                                    if !value.isEmpty {
-                                        SeparationSettings.replicateToken = value
-                                    }
-                                }
-                            Text("整首歌曲上传到 Replicate 分轨，按计算秒数计费，一首歌预计约 0.03–0.08 美元（以模型页现价为准）。Token 存 Keychain。")
-                                .font(.caption).foregroundStyle(.secondary)
-                        case .huggingFace:
-                            TextField("Space 地址（owner/name 或完整 URL）", text: $hfSpace)
-                                .autocorrectionDisabled()
-                                .onChange(of: hfSpace) { value in
-                                    SeparationSettings.huggingFaceSpace = value
-                                }
-                            SecureField(SeparationSettings.huggingFaceToken == nil
-                                        ? "HF token（可选）" : "HF token（已保存，输入可覆盖）",
-                                        text: $hfToken)
-                                .onChange(of: hfToken) { value in
-                                    if !value.isEmpty {
-                                        SeparationSettings.huggingFaceToken = value
-                                    }
-                                }
-                            Text("免费社区 Space，无需 token 也可试；服务会休眠/排队/变更，不稳定，失败可换 Space 地址或切本地。整首歌曲会上传到该 Space。")
-                                .font(.caption).foregroundStyle(.secondary)
-                        case .custom:
-                            TextField("API 地址（https://…）", text: $customURL)
-                                .autocorrectionDisabled()
-                                .keyboardType(.URL)
-                                .onChange(of: customURL) { value in
-                                    SeparationSettings.customAPIURL = value
-                                }
-                            TextField("模型名", text: $customModel)
-                                .autocorrectionDisabled()
-                                .onChange(of: customModel) { value in
-                                    SeparationSettings.customModel = value
-                                }
-                            SecureField(SeparationSettings.customAPIKey == nil
-                                        ? "API Key" : "API Key（已保存，输入可覆盖）",
-                                        text: $customKey)
-                                .onChange(of: customKey) { value in
-                                    if !value.isEmpty {
-                                        SeparationSettings.customAPIKey = value
-                                    }
-                                }
-                            Text("协议：POST multipart（file=音频，model=模型名，Authorization: Bearer Key），返回 vocals_url/accompaniment_url 或 task_id+status_url 轮询。详见 README。Key 存 Keychain。")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                        methodFields
                     } header: {
                         Text("分轨方式")
                     } footer: {
@@ -129,7 +73,7 @@ struct PluginSettingsView: View {
                 Section("使用方法") {
                     Label("点「伴奏」悬浮按钮打开双轨页；长按悬浮按钮或三指长按任意界面打开本设置页；悬浮按钮可拖动", systemImage: "hand.tap")
                         .font(.caption)
-                    Label("先在 Coda 里播放一首歌，再进双轨页生成伴奏。分轨需要本地音频：已下载或已完整缓存的歌曲可直接分轨；匹配不到本地文件时会提示先下载或完整播放缓存", systemImage: "music.note.list")
+                    Label("先在 Coda 里播放一首歌，再进双轨页。没找到完整本地文件时点「下载当前歌曲并分轨」，不用播完；分轨过的歌曲切回秒开，不重复分轨", systemImage: "music.note.list")
                         .font(.caption)
                     Label("双轨播放期间主播放器暂停；切回主播放会同步进度。切歌会自动停掉上一首的双轨", systemImage: "arrow.left.arrow.right")
                         .font(.caption)
@@ -153,6 +97,79 @@ struct PluginSettingsView: View {
                     Button("完成") { dismiss() }
                 }
             }
+        }
+    }
+
+    private var methodFields: some View {
+        switch method {
+        case .local:
+            return AnyView(
+                Text("本地 CoreML 分轨，不上传歌曲。需要先下载本地模型（约 233 MB）。")
+                    .font(.caption).foregroundStyle(.secondary)
+            )
+        case .replicate:
+            return AnyView(VStack(alignment: .leading, spacing: 8) {
+                TextField("模型（默认 ryan5453/demucs）", text: $replicateModel)
+                    .autocorrectionDisabled()
+                    .onChange(of: replicateModel) { value in
+                        SeparationSettings.replicateModel = value
+                    }
+                SecureField(SeparationSettings.replicateToken == nil
+                            ? "Replicate API token"
+                            : "Replicate API token（已保存，输入可覆盖）",
+                            text: $replicateToken)
+                    .onChange(of: replicateToken) { value in
+                        if !value.isEmpty {
+                            SeparationSettings.replicateToken = value
+                        }
+                    }
+                Text("整首歌曲上传到 Replicate 分轨，按计算秒数计费，一首歌预计约 0.03–0.08 美元（以模型页现价为准）。Token 存 Keychain。")
+                    .font(.caption).foregroundStyle(.secondary)
+            })
+        case .huggingFace:
+            return AnyView(VStack(alignment: .leading, spacing: 8) {
+                TextField("Space 地址（owner/name 或完整 URL）", text: $hfSpace)
+                    .autocorrectionDisabled()
+                    .onChange(of: hfSpace) { value in
+                        SeparationSettings.huggingFaceSpace = value
+                    }
+                SecureField(SeparationSettings.huggingFaceToken == nil
+                            ? "HF token（可选）"
+                            : "HF token（已保存，输入可覆盖）",
+                            text: $hfToken)
+                    .onChange(of: hfToken) { value in
+                        if !value.isEmpty {
+                            SeparationSettings.huggingFaceToken = value
+                        }
+                    }
+                Text("免费社区 Space，无需 token 也可试；服务会休眠/排队/变更，不稳定，失败可换 Space 地址或切本地。整首歌曲会上传到该 Space。")
+                    .font(.caption).foregroundStyle(.secondary)
+            })
+        case .custom:
+            return AnyView(VStack(alignment: .leading, spacing: 8) {
+                TextField("API 地址（https://…）", text: $customURL)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .onChange(of: customURL) { value in
+                        SeparationSettings.customAPIURL = value
+                    }
+                TextField("模型名", text: $customModel)
+                    .autocorrectionDisabled()
+                    .onChange(of: customModel) { value in
+                        SeparationSettings.customModel = value
+                    }
+                SecureField(SeparationSettings.customAPIKey == nil
+                            ? "API Key"
+                            : "API Key（已保存，输入可覆盖）",
+                            text: $customKey)
+                    .onChange(of: customKey) { value in
+                        if !value.isEmpty {
+                            SeparationSettings.customAPIKey = value
+                        }
+                    }
+                Text("协议：POST multipart（file=音频，model=模型名，Authorization: Bearer Key），返回 vocals_url/accompaniment_url 或 task_id+status_url 轮询。详见 README。Key 存 Keychain。")
+                    .font(.caption).foregroundStyle(.secondary)
+            })
         }
     }
 }

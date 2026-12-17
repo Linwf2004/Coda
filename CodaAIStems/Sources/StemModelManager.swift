@@ -89,6 +89,7 @@ final class StemModelManager: ObservableObject {
     @Published private(set) var importedModels: [StemModelDescriptor] = []
     @Published private(set) var states: [String: DownloadState] = [:]
     @Published private(set) var stemCacheBytes: Int64 = 0
+    @Published private(set) var stemCacheCount: Int = 0
     /// Bytes kept in Downloads/ per model id, resumable on next download.
     @Published private(set) var unfinishedBytes: [String: Int64] = [:]
 
@@ -180,8 +181,15 @@ final class StemModelManager: ObservableObject {
         let dir = stemCacheDirectory
         Task.detached(priority: .utility) {
             let size = Self.directorySize(at: dir)
+            let entries = (try? FileManager.default.contentsOfDirectory(
+                at: dir, includingPropertiesForKeys: nil)) ?? []
+            let count = entries.filter {
+                FileManager.default.fileExists(
+                    atPath: $0.appendingPathComponent("manifest.json").path)
+            }.count
             await MainActor.run {
                 self.stemCacheBytes = size
+                self.stemCacheCount = count
             }
         }
     }
@@ -190,6 +198,7 @@ final class StemModelManager: ObservableObject {
         try? FileManager.default.removeItem(at: stemCacheDirectory)
         try? FileManager.default.createDirectory(at: stemCacheDirectory, withIntermediateDirectories: true)
         stemCacheBytes = 0
+        stemCacheCount = 0
     }
 
     func startDownload(for model: StemModelDescriptor) {

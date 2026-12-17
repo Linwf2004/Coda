@@ -63,7 +63,7 @@ struct StemModelsManagementPage: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("已缓存的伴奏与分轨音频")
-                        Text("同一首歌分轨后自动复用，无需重复计算")
+                        Text("已缓存 \(manager.stemCacheCount) 首，同一首歌分轨后自动复用，无需重复计算")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

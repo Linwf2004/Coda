@@ -19,12 +19,29 @@ struct NowPlayingTrack: Equatable {
 
     var identity: String { "\(title)|\(artist)" }
 
-    /// Stable key for the stem cache, derived from the only identity a
-    /// pure-injection plugin has: title + artist + rounded duration.
+    /// Stable key for the stem cache. NowPlaying fields are unstable
+    /// across plays (custom sources swap title/artist/album around,
+    /// duration jitters by a second), so the key is built from the
+    /// sorted set of normalized identity tokens across all three
+    /// fields plus a coarse 3-second duration bucket. Fuzzy lookup by
+    /// stored metadata (HostBridge.cachedStems) covers the rest.
     var trackKey: String {
-        let raw = "\(title)|\(artist)|\(Int(duration.rounded()))"
+        let tokens = HostBridge.identityTokens(title: title, artist: artist,
+                                               album: album).sorted()
+        let bucket = Int((duration / 3).rounded()) * 3
+        let raw = tokens.joined(separator: "|") + "|\(bucket)"
         let hash = SHA256.hash(data: Data(raw.utf8))
-        return "np_" + String(hash.map { String(format: "%02x", $0) }.joined().prefix(24))
+        return "np2_" + String(hash.map { String(format: "%02x", $0) }.joined().prefix(24))
+    }
+
+    /// Pre-1.0.2 cache keys (exact title|artist|rounded duration), with
+    /// ±1s duration variants, so old cache directories still hit.
+    var legacyTrackKeys: [String] {
+        [-1, 0, 1].map { delta in
+            let raw = "\(title)|\(artist)|\(Int(duration.rounded()) + delta)"
+            let hash = SHA256.hash(data: Data(raw.utf8))
+            return "np_" + String(hash.map { String(format: "%02x", $0) }.joined().prefix(24))
+        }
     }
 }
 
@@ -331,7 +348,7 @@ enum HostBridge {
     }
 
     private static func matchKey(for track: NowPlayingTrack) -> String {
-        "\(track.title)|\(track.artist)|\(Int(track.duration.rounded()))"
+        track.trackKey
     }
 
     private static func rememberedURL(for track: NowPlayingTrack) -> URL? {
@@ -675,6 +692,103 @@ enum HostBridge {
             titles.append(part)
         }
         return titles.filter { !$0.isEmpty }
+    }
+
+    // MARK: - Stem cache identity & lookup
+
+    /// Normalized identity tokens from title/artist/album, split on
+    /// the separators custom sources use ("歌名 — 歌手", "A / B", …).
+    /// Field order and assignment do not matter, only the token set.
+    static func identityTokens(title: String, artist: String,
+                               album: String) -> Set<String> {
+        var tokens = Set<String>()
+        for field in [title, artist, album] {
+            var unified = field
+            for separator in [" — ", " – ", " - ", " / ", "/", "、", "&",
+                              " feat. ", " feat ", " ft. ", "×", "|", ","] {
+                unified = unified.replacingOccurrences(of: separator, with: "\n")
+            }
+            for part in unified.split(separator: "\n") {
+                let token = normalize(String(part))
+                if !token.isEmpty { tokens.insert(token) }
+            }
+        }
+        return tokens
+    }
+
+    struct StemCacheMeta: Codable {
+        let title: String
+        let artist: String
+        let album: String
+        let duration: TimeInterval
+        let trackKey: String
+    }
+
+    /// Records song identity next to a separation result so later
+    /// plays can fuzzy-match it even if NowPlaying fields shuffle.
+    static func writeStemCacheMeta(track: NowPlayingTrack, directory: URL) {
+        let meta = StemCacheMeta(title: track.title, artist: track.artist,
+                                 album: track.album, duration: track.duration,
+                                 trackKey: track.trackKey)
+        if let data = try? JSONEncoder().encode(meta) {
+            try? data.write(to: directory.appendingPathComponent("meta.json"),
+                            options: .atomic)
+        }
+    }
+
+    /// Finds a previous separation for this song: exact canonical key,
+    /// legacy keys, then fuzzy metadata scan (duration ±1.5s and
+    /// identity-token overlap). Hit = no download, no re-separation,
+    /// for both local and online results (same cache).
+    static func cachedStems(for track: NowPlayingTrack, cacheRoot: URL)
+        -> (result: SeparatedStemsResult, directory: URL)? {
+        func load(_ directory: URL) -> (SeparatedStemsResult, URL)? {
+            let manifest = directory.appendingPathComponent("manifest.json")
+            guard let data = try? Data(contentsOf: manifest),
+                  let result = try? JSONDecoder().decode(
+                      SeparatedStemsResult.self, from: data),
+                  FileManager.default.fileExists(
+                      atPath: directory.appendingPathComponent(
+                          result.vocalsFileName).path),
+                  FileManager.default.fileExists(
+                      atPath: directory.appendingPathComponent(
+                          result.accompanimentFileName).path)
+            else { return nil }
+            return (result, directory)
+        }
+        for key in [track.trackKey] + track.legacyTrackKeys {
+            if let hit = load(cacheRoot.appendingPathComponent(key, isDirectory: true)) {
+                return hit
+            }
+        }
+        guard track.duration > 0,
+              let entries = try? FileManager.default.contentsOfDirectory(
+                  at: cacheRoot, includingPropertiesForKeys: [.isDirectoryKey])
+        else { return nil }
+        let wanted = identityTokens(title: track.title, artist: track.artist,
+                                    album: track.album)
+        var best: (score: Double, diff: Double, hit: (SeparatedStemsResult, URL))?
+        for entry in entries {
+            guard let data = try? Data(
+                      contentsOf: entry.appendingPathComponent("meta.json")),
+                  let meta = try? JSONDecoder().decode(StemCacheMeta.self, from: data),
+                  abs(meta.duration - track.duration) <= 1.5 else { continue }
+            let stored = identityTokens(title: meta.title, artist: meta.artist,
+                                        album: meta.album)
+            let intersection = wanted.intersection(stored).count
+            guard intersection > 0 else { continue }
+            let union = wanted.union(stored).count
+            let score = Double(intersection) / Double(max(union, 1))
+            let subset = wanted.isSubset(of: stored) || stored.isSubset(of: wanted)
+            guard score >= 0.5 || subset else { continue }
+            guard let hit = load(entry) else { continue }
+            let diff = abs(meta.duration - track.duration)
+            if best == nil || score > best!.score
+                || (score == best!.score && diff < best!.diff) {
+                best = (score, diff, hit)
+            }
+        }
+        return best?.hit
     }
 
     // MARK: - Normalization

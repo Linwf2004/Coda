@@ -390,7 +390,7 @@ struct DualTrackView: View {
     private func readyContent(_ track: NowPlayingTrack) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("本地 AI 分轨已缓存（离线可用）", systemImage: "sparkles")
+                Label("分轨已缓存（离线可用，秒开）", systemImage: "sparkles")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.green)
                 Spacer()

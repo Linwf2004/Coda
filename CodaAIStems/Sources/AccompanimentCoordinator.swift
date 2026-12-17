@@ -68,22 +68,25 @@ final class AccompanimentCoordinator: ObservableObject {
             matchResult = nil
             return
         }
+        capturedStreamCount = StreamURLCapture.shared.count
+        if case .running = separationPhase { return }
+        // Stem cache first: a previously separated song (local or
+        // online) loads instantly — no scan, no download, no re-run.
+        if let cached = HostBridge.cachedStems(
+            for: track,
+            cacheRoot: StemModelManager.shared.stemCacheDirectory
+        ) {
+            localFileAvailable = true
+            separationPhase = .ready(cached.result, cached.directory)
+            return
+        }
         // Scanning the cache can open many files; keep it off the main actor.
         let result = await Task.detached(priority: .userInitiated) {
             HostBridge.matchLocalAudio(for: track)
         }.value
         matchResult = result
         localFileAvailable = result.resolvedURL != nil
-        capturedStreamCount = StreamURLCapture.shared.count
-        if case .running = separationPhase { return }
-        if let cached = await LocalStemSeparationEngine.shared.cachedResult(
-            for: track.trackKey,
-            cacheRoot: StemModelManager.shared.stemCacheDirectory
-        ) {
-            separationPhase = .ready(cached.result, cached.directory)
-        } else {
-            separationPhase = .idle
-        }
+        separationPhase = .idle
     }
 
     /// Starts local CoreML AI stem separation for the current song.
@@ -144,6 +147,14 @@ final class AccompanimentCoordinator: ObservableObject {
         let model = models.activeInstalledModel
         if SeparationSettings.method == .local, model == nil {
             separationPhase = .failed(LocalStemSeparationEngine.SeparationError.modelNotInstalled.localizedDescription)
+            return
+        }
+        if let cached = HostBridge.cachedStems(
+            for: track,
+            cacheRoot: StemModelManager.shared.stemCacheDirectory
+        ) {
+            localFileAvailable = true
+            separationPhase = .ready(cached.result, cached.directory)
             return
         }
         let candidates = StreamURLCapture.shared.candidates()
@@ -293,6 +304,14 @@ final class AccompanimentCoordinator: ObservableObject {
     private func beginSeparation(track: NowPlayingTrack, localAudioURL: URL,
                                  model: StemModelDescriptor?,
                                  forceLocal: Bool = false) {
+        if let cached = HostBridge.cachedStems(
+            for: track,
+            cacheRoot: StemModelManager.shared.stemCacheDirectory
+        ) {
+            localFileAvailable = true
+            separationPhase = .ready(cached.result, cached.directory)
+            return
+        }
         separationTask?.cancel()
         let models = StemModelManager.shared
         localFileAvailable = true
@@ -342,6 +361,8 @@ final class AccompanimentCoordinator: ObservableObject {
                     }
                 }
                 guard !Task.isCancelled else { return }
+                HostBridge.writeStemCacheMeta(track: track,
+                                              directory: separated.directory)
                 self.separationPhase = .ready(separated.result, separated.directory)
                 models.refreshStemCacheSize()
             } catch is CancellationError {

@@ -3,7 +3,7 @@
 独立注入 dylib 插件，给现有 Coda（官方 0.1.7 / 0.1.8 或 lanrenwanji 插件合集包）加上 91vrvd 增强版的「本地 AI 分轨 + 双轨播放」：HTDemucs 本地分轨，原唱 / 纯伴奏 / 纯人声 / 跟唱切换，各轨音量可调。不是 IPA 整包，不改宿主源码。
 
 - 文件：`CodaAIStems.dylib`（arm64，iOS 16.2+，未签名）
-- 版本标识：`CodaVer|AIStems|1.0.0`（写在二进制里，供插件收纳将来识别）
+- 版本标识：`CodaVer|AIStems|1.0.1`（写在二进制里，供插件收纳将来识别）
 
 ## 注入方法
 
@@ -21,7 +21,9 @@
 - 设置页开关默认**关**。关时：没有悬浮按钮、没有任何界面、不下载/不加载模型、不跑分轨；关开关瞬间停双轨、取消分轨、卸载模型。已下载模型与分轨缓存保留。
 - 开后出现可拖动的「伴奏」悬浮按钮（位置记住，避开底栏与灵动岛）：**点按**打开双轨页，**长按**进设置。
 - 开关存 `Documents/CodaPlugins.plist` 的 `AIStemsEnabled` 键，与插件收纳共用同一文件；收纳页清单是硬编码的，本插件暂时不会出现在收纳列表里，将来收纳页可直接接这个键。
-- 模型在设置页「模型管理」里**手动**下载（HTDemucs FP16，约 233 MB，带进度/取消），也可导入本地 `.mlpackage` / `.mlmodelc`。插件不预置、不自动下载任何模型。数据都在 `Documents/CodaAIStems/`，删掉该目录即清干净。
+- 模型在设置页「模型管理」里**手动**下载（HTDemucs FP16，约 233 MB），也可导入本地 `.mlpackage` / `.mlmodelc`。插件不预置、不自动下载任何模型。数据都在 `Documents/CodaAIStems/`，删掉该目录即清干净。
+
+模型下载（1.0.1 起）：分块写入（不再逐字节读），优先走镜像 hf-mirror.com、失败自动切官方 huggingface.co，大文件 6 连接 Range 并行分段（服务端不支持 Range 自动退单连接），界面显示当前源、实时速度与预计剩余时间。取消/失败/杀 App 后未完成部分保留在 `Documents/CodaAIStems/Downloads/`，再次下载断点续传；不想续传时在模型页点「清除未完成下载」。每个文件下完按精确字节数校验，大小不符不安装。
 
 ## 当前歌曲与本地文件匹配（限制必读）
 
@@ -49,3 +51,4 @@ make            # 产出 build/CodaAIStems.dylib
 
 <!-- build retry: runner queue -->
 <!-- build retry 2 -->
+<!-- build retry 3 -->

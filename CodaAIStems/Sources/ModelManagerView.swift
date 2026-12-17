@@ -110,20 +110,23 @@ struct StemModelsManagementPage: View {
         let state = manager.states[model.id] ?? .notInstalled
         switch state {
         case .notInstalled:
-            HStack {
-                Text("来源：\(model.sourceLabel)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-                Spacer()
-                Button("下载模型") {
-                    manager.startDownload(for: model)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("来源：镜像 hf-mirror.com 优先，失败自动切官方")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                    Spacer()
+                    Button((manager.unfinishedBytes[model.id] ?? 0) > 0 ? "继续下载" : "下载模型") {
+                        manager.startDownload(for: model)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.accentColor)
+                    .controlSize(.small)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Color.accentColor)
-                .controlSize(.small)
+                unfinishedRow(for: model)
             }
 
-        case .downloading(let progress, let downloaded, let total):
+        case .downloading(let progress, let downloaded, let total, let speed, let sourceLabel):
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("正在下载 \(ByteCountFormatter.string(fromByteCount: downloaded, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))")
@@ -138,6 +141,10 @@ struct StemModelsManagementPage: View {
                 }
                 ProgressView(value: progress)
                     .tint(Color.accentColor)
+                Text(downloadStatusLine(speed: speed, downloaded: downloaded,
+                                        total: total, sourceLabel: sourceLabel))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }
 
         case .compiling:
@@ -174,12 +181,50 @@ struct StemModelsManagementPage: View {
                 Text(message)
                     .font(.caption)
                     .foregroundStyle(.orange)
-                Button("重新下载") {
-                    manager.startDownload(for: model)
+                HStack {
+                    Button((manager.unfinishedBytes[model.id] ?? 0) > 0 ? "继续下载" : "重新下载") {
+                        manager.startDownload(for: model)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    Spacer()
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                unfinishedRow(for: model)
             }
         }
+    }
+
+    @ViewBuilder
+    private func unfinishedRow(for model: StemModelDescriptor) -> some View {
+        if let unfinished = manager.unfinishedBytes[model.id], unfinished > 0 {
+            HStack {
+                Text("已保留未完成下载 \(ByteCountFormatter.string(fromByteCount: unfinished, countStyle: .file))，继续下载将断点续传")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("清除未完成下载", role: .destructive) {
+                    manager.clearUnfinishedDownloads(for: model.id)
+                }
+                .font(.caption)
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func downloadStatusLine(speed: Double, downloaded: Int64,
+                                    total: Int64, sourceLabel: String) -> String {
+        guard speed > 0 else { return "\(sourceLabel) · 连接中…" }
+        let speedText = ByteCountFormatter.string(fromByteCount: Int64(speed), countStyle: .file)
+        let remaining = max(0, total - downloaded)
+        let etaSeconds = Int(Double(remaining) / speed)
+        let etaText: String
+        if etaSeconds >= 3600 {
+            etaText = "约 \(etaSeconds / 3600) 小时 \((etaSeconds % 3600) / 60) 分"
+        } else if etaSeconds >= 60 {
+            etaText = "约 \(etaSeconds / 60) 分 \(etaSeconds % 60) 秒"
+        } else {
+            etaText = "约 \(etaSeconds) 秒"
+        }
+        return "\(sourceLabel) · \(speedText)/s · 剩余\(etaText)"
     }
 }

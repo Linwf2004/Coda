@@ -3,7 +3,7 @@ import Foundation
 /// Version marker embedded in the binary so the plugin shelf (插件收纳)
 /// can identify this plugin later by scanning the dylib, same convention
 /// as the other lanrenwanji-collection plugins.
-let codaAIStemsVersionMarker = "CodaVer|AIStems|1.0.0"
+let codaAIStemsVersionMarker = "CodaVer|AIStems|1.0.1"
 
 /// Plugin data directories. Everything this plugin owns lives under
 /// Documents/CodaAIStems/ inside the host app sandbox; nothing is written
@@ -26,8 +26,13 @@ enum PluginDirs {
         root.appendingPathComponent("StemCache", isDirectory: true)
     }
 
+    /// Partial model downloads kept for resume across cancel/failure/relaunch.
+    static var downloads: URL {
+        root.appendingPathComponent("Downloads", isDirectory: true)
+    }
+
     static func ensureCreated() {
-        for dir in [root, models, stemCache] {
+        for dir in [root, models, stemCache, downloads] {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         }
     }

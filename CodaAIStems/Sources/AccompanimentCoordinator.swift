@@ -29,6 +29,9 @@ final class AccompanimentCoordinator: ObservableObject {
     /// Whether a complete local file was found for the current song.
     /// nil = not checked yet.
     @Published private(set) var localFileAvailable: Bool?
+    /// Full matching outcome for the current song: resolved file, or
+    /// duration-close candidates to pick from, plus scan diagnostics.
+    @Published private(set) var matchResult: LocalMatchResult?
 
     private var separationTask: Task<Void, Never>?
 
@@ -59,9 +62,15 @@ final class AccompanimentCoordinator: ObservableObject {
         guard let track else {
             separationPhase = .idle
             localFileAvailable = nil
+            matchResult = nil
             return
         }
-        localFileAvailable = HostBridge.localAudioURL(for: track) != nil
+        // Scanning the cache can open many files; keep it off the main actor.
+        let result = await Task.detached(priority: .userInitiated) {
+            HostBridge.matchLocalAudio(for: track)
+        }.value
+        matchResult = result
+        localFileAvailable = result.resolvedURL != nil
         if case .running = separationPhase { return }
         if let cached = await LocalStemSeparationEngine.shared.cachedResult(
             for: track.trackKey,
@@ -74,23 +83,102 @@ final class AccompanimentCoordinator: ObservableObject {
     }
 
     /// Starts local CoreML AI stem separation for the current song.
-    func startLocalAISeparation() {
+    /// With no explicit file it uses the resolved match, re-scanning
+    /// first if needed; ambiguous candidates are never guessed — the
+    /// page lists them for the user to pick.
+    func startLocalAISeparation(with explicitURL: URL? = nil) {
         guard PluginPrefs.isEnabled else { return }
         guard let track = HostBridge.nowPlaying() else {
             separationPhase = .failed("没有正在播放的歌曲，请先在 Coda 里播放一首歌。")
             return
         }
-        separationTask?.cancel()
         let models = StemModelManager.shared
         guard let model = models.activeInstalledModel else {
             separationPhase = .failed(LocalStemSeparationEngine.SeparationError.modelNotInstalled.localizedDescription)
             return
         }
-        guard let localAudioURL = HostBridge.localAudioURL(for: track) else {
-            localFileAvailable = false
-            separationPhase = .failed("没找到这首歌的本地音频文件。先在 Coda 里下载这首歌，或完整播放一遍让它缓存完整，再回来分轨。")
+        if let explicitURL {
+            beginSeparation(track: track, localAudioURL: explicitURL, model: model)
             return
         }
+        if let resolved = matchResult?.resolvedURL, HostBridge.isReadableAudioFile(resolved) {
+            beginSeparation(track: track, localAudioURL: resolved, model: model)
+            return
+        }
+        separationPhase = .running(progress: 0.01, status: "正在查找本地音频…")
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                HostBridge.matchLocalAudio(for: track)
+            }.value
+            matchResult = result
+            localFileAvailable = result.resolvedURL != nil
+            if let resolved = result.resolvedURL {
+                beginSeparation(track: track, localAudioURL: resolved, model: model)
+            } else if !result.candidates.isEmpty {
+                separationPhase = .failed("找到 \(result.candidates.count) 个时长接近的本地文件，无法确定是哪一首，请在下方候选列表里点选（点选后开始分轨并记住）。")
+            } else if let hint = result.encryptedHint {
+                separationPhase = .failed(hint)
+            } else {
+                separationPhase = .failed("没找到这首歌的本地音频文件。先在 Coda 里下载这首歌，或完整播放一遍让它缓存完整，再点「重新扫描」；也可以手动选择音频文件。")
+            }
+        }
+    }
+
+    /// User picked one of the ambiguous candidates: remember it for this
+    /// song and separate it right away.
+    func chooseCandidate(_ candidate: LocalAudioCandidate) {
+        guard PluginPrefs.isEnabled, let track = HostBridge.nowPlaying() else { return }
+        HostBridge.rememberChoice(candidate.url, for: track)
+        var updated = matchResult ?? LocalMatchResult()
+        updated.resolvedURL = candidate.url
+        updated.candidates = []
+        matchResult = updated
+        localFileAvailable = true
+        startLocalAISeparation(with: candidate.url)
+    }
+
+    /// Manual fallback: copy the picked file into plugin storage (the
+    /// document-picker URL is security-scoped and may not persist),
+    /// remember it for this song, and separate it right away.
+    func useManualFile(_ pickedURL: URL) {
+        guard PluginPrefs.isEnabled, let track = HostBridge.nowPlaying() else { return }
+        let scoped = pickedURL.startAccessingSecurityScopedResource()
+        defer { if scoped { pickedURL.stopAccessingSecurityScopedResource() } }
+        guard HostBridge.isReadableAudioFile(pickedURL) else {
+            let ext = pickedURL.pathExtension.lowercased()
+            separationPhase = .failed(
+                HostBridge.encryptedExtensions.contains(ext)
+                    ? "选中的文件是加密格式（.\(ext)），无法分轨，请选择普通音频文件（MP3/M4A/FLAC/WAV 等）。"
+                    : "选中的文件无法读取为音频，请选择普通音频文件（MP3/M4A/FLAC/WAV 等）。")
+            return
+        }
+        let manualDir = PluginDirs.root.appendingPathComponent("ManualAudio", isDirectory: true)
+        try? FileManager.default.createDirectory(at: manualDir, withIntermediateDirectories: true)
+        let ext = pickedURL.pathExtension.isEmpty ? "audio" : pickedURL.pathExtension
+        let destination = manualDir.appendingPathComponent("\(track.trackKey).\(ext)")
+        var finalURL = pickedURL
+        do {
+            if FileManager.default.fileExists(atPath: destination.path) {
+                try FileManager.default.removeItem(at: destination)
+            }
+            try FileManager.default.copyItem(at: pickedURL, to: destination)
+            finalURL = destination
+        } catch {
+            Self.log.error("manual file copy failed: \(error.localizedDescription, privacy: .public)")
+        }
+        HostBridge.rememberChoice(finalURL, for: track)
+        var updated = matchResult ?? LocalMatchResult()
+        updated.resolvedURL = finalURL
+        updated.candidates = []
+        matchResult = updated
+        localFileAvailable = true
+        startLocalAISeparation(with: finalURL)
+    }
+
+    private func beginSeparation(track: NowPlayingTrack, localAudioURL: URL,
+                                 model: StemModelDescriptor) {
+        separationTask?.cancel()
+        let models = StemModelManager.shared
         localFileAvailable = true
         let compiledURL = models.compiledModelURL(for: model.id)
         let modelURL = FileManager.default.fileExists(atPath: compiledURL.path)

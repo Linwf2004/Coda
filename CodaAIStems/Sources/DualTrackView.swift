@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// AI 本地伴奏双轨 page of the injected CodaAIStems plugin, adapted from
 /// the accompaniment tab of 91vrvd/Coda's AudioStudioSheet (local-AI path
@@ -13,6 +14,8 @@ struct DualTrackView: View {
     @ObservedObject private var stemMixer = StemMixerPlayer.shared
 
     @State private var showModelManager = false
+    @State private var showAudioImporter = false
+    @State private var importError: String?
     @State private var track: NowPlayingTrack?
 
     private var sheetSurface: Color {
@@ -28,6 +31,18 @@ struct DualTrackView: View {
     }
 
     private var localFileHint: String {
+        if let result = accompaniment.matchResult {
+            if result.resolvedURL != nil {
+                return "已找到这首歌的本地音频（下载或完整缓存），可直接分轨。"
+            }
+            if !result.candidates.isEmpty {
+                return "找到 \(result.candidates.count) 个时长接近的本地文件，无法确定是哪一首，请在下方点选（点选后开始分轨并记住，下次自动识别）。"
+            }
+            if let hint = result.encryptedHint {
+                return hint
+            }
+            return "还没找到这首歌的本地音频文件。先在 Coda 里下载这首歌，或完整播放一遍让它缓存完整，再点「重新扫描」；也可以手动选择音频文件。"
+        }
         switch accompaniment.localFileAvailable {
         case .some(true):
             return "已找到这首歌的本地音频（下载或完整缓存），可直接分轨。"
@@ -75,6 +90,20 @@ struct DualTrackView: View {
                     }
             }
             .preferredColorScheme(colorScheme)
+        }
+        .fileImporter(
+            isPresented: $showAudioImporter,
+            allowedContentTypes: [.audio, .item],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                importError = nil
+                accompaniment.useManualFile(url)
+            case .failure(let error):
+                importError = error.localizedDescription
+            }
         }
         .task {
             track = HostBridge.nowPlaying()
@@ -175,8 +204,126 @@ struct DualTrackView: View {
                         .controlSize(.small)
                     }
                 }
+
+                matchAssistContent(track)
             }
         }
+    }
+
+    /// Candidate picker + scan diagnostics + manual file fallback, shown
+    /// whenever the current song has no resolved local file (and the
+    /// manual entry stays available even when one is resolved, in case
+    /// the match picked the wrong version).
+    @ViewBuilder
+    private func matchAssistContent(_ track: NowPlayingTrack) -> some View {
+        let result = accompaniment.matchResult
+        let unresolved = result?.resolvedURL == nil
+        if case .running = accompaniment.separationPhase {
+            EmptyView()
+        } else if case .ready = accompaniment.separationPhase {
+            EmptyView()
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                if unresolved, let candidates = result?.candidates, !candidates.isEmpty {
+                    Text("候选文件（点选后开始分轨）")
+                        .font(.caption.weight(.semibold))
+                    ForEach(candidates) { candidate in
+                        Button {
+                            accompaniment.chooseCandidate(candidate)
+                        } label: {
+                            candidateRow(candidate, track: track)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                if unresolved, let result {
+                    diagnosticsView(track: track, result: result)
+                }
+
+                HStack(spacing: 10) {
+                    Button {
+                        showAudioImporter = true
+                    } label: {
+                        Label("手动选择音频文件", systemImage: "folder")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    if unresolved {
+                        Button {
+                            Task { await accompaniment.refreshForCurrentTrack() }
+                        } label: {
+                            Label("重新扫描", systemImage: "arrow.clockwise")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+
+                if let importError {
+                    Text(importError)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
+        }
+    }
+
+    private func candidateRow(_ candidate: LocalAudioCandidate,
+                              track: NowPlayingTrack) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(candidate.formatLabel)
+                    .font(.caption.weight(.semibold))
+                Text(ByteCountFormatter.string(fromByteCount: candidate.byteCount, countStyle: .file))
+                    .font(.caption.monospacedDigit())
+                Text(formatClock(candidate.duration))
+                    .font(.caption.monospacedDigit())
+                Text(candidate.sourceLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            if let tagTitle = candidate.tagTitle {
+                Text([tagTitle, candidate.tagArtist, candidate.tagAlbum]
+                    .compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if let cachedAt = candidate.cachedAt {
+                Text("缓存于 \(cachedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+        .contentShape(Rectangle())
+    }
+
+    private func diagnosticsView(track: NowPlayingTrack,
+                                 result: LocalMatchResult) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("匹配诊断（截图反馈时带上这块）")
+                .font(.caption.weight(.semibold))
+            Text("当前歌曲：\(track.title) · \(track.artist) · \(formatClock(track.duration))")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            ForEach(result.diagnostics.summaryLines, id: \.self) { line in
+                Text(line)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
     }
 
     @ViewBuilder

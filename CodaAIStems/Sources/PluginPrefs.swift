@@ -3,7 +3,7 @@ import Foundation
 /// Version marker embedded in the binary so the plugin shelf (插件收纳)
 /// can identify this plugin later by scanning the dylib, same convention
 /// as the other lanrenwanji-collection plugins.
-let codaAIStemsVersionMarker = "CodaVer|AIStems|1.0.1"
+let codaAIStemsVersionMarker = "CodaVer|AIStems|1.0.2"
 
 /// Plugin data directories. Everything this plugin owns lives under
 /// Documents/CodaAIStems/ inside the host app sandbox; nothing is written

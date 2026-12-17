@@ -1,5 +1,5 @@
 // CodaAIStems — AI 本地伴奏双轨注入插件
-// Version marker for the plugin shelf: CodaVer|AIStems|1.0.1
+// Version marker for the plugin shelf: CodaVer|AIStems|1.0.2
 //
 // Entry point. Only activates inside the Coda host app (main executable
 // named CodaIOS, same convention as CodaTweak), so injecting this dylib

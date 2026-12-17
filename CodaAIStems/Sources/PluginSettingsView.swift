@@ -57,7 +57,7 @@ struct PluginSettingsView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text("1.0.1").foregroundStyle(.secondary)
+                        Text("1.0.2").foregroundStyle(.secondary)
                     }
                     Text("分轨引擎与双轨播放移植自 91vrvd/Coda 增强版（AGPL-3.0）；HTDemucs 模型为 Meta 开源（MIT），CoreML 转换来自 huggingface.co/dexxdean/htdemucs-coreml。模型按需手动下载，插件不预置任何模型。")
                         .font(.caption)

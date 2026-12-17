@@ -98,15 +98,16 @@ final class PluginController: ObservableObject {
 
             let button = UIButton(type: .system)
             button.setTitle("伴奏", for: .normal)
-            button.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
+            button.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
             button.setTitleColor(.white, for: .normal)
             button.backgroundColor = UIColor.systemIndigo.withAlphaComponent(0.92)
-            button.layer.cornerRadius = 22
+            button.layer.cornerRadius = 17
             button.layer.shadowColor = UIColor.black.cgColor
             button.layer.shadowOpacity = 0.25
             button.layer.shadowRadius = 6
             button.layer.shadowOffset = CGSize(width: 0, height: 2)
-            button.frame = CGRect(x: 0, y: 0, width: 64, height: 44)
+            // Sized to sit in the player's bottom icon row by default.
+            button.frame = CGRect(x: 0, y: 0, width: 56, height: 34)
             button.addTarget(self, action: #selector(floatingButtonTapped), for: .touchUpInside)
 
             let longPress = UILongPressGestureRecognizer(target: self, action: #selector(floatingButtonLongPressed(_:)))

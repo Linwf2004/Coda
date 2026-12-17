@@ -70,10 +70,11 @@ enum PluginPrefs {
 
     static var buttonPositionFraction: (x: Double, y: Double) {
         let defaults = UserDefaults.standard
-        // Default anchor: bottom-centre of the screen (below the player
-        // volume bar). A position the user dragged to is stored and wins.
-        let x = defaults.object(forKey: buttonXKey) as? Double ?? 0.50
-        let y = defaults.object(forKey: buttonYKey) as? Double ?? 0.92
+        // Default anchor: in the player's bottom icon row, just left of
+        // the comment icon, aligned with that row. A position the user
+        // dragged to is stored and wins.
+        let x = defaults.object(forKey: buttonXKey) as? Double ?? 0.47
+        let y = defaults.object(forKey: buttonYKey) as? Double ?? 0.935
         return (min(max(x, 0.02), 0.98), min(max(y, 0.05), 0.95))
     }
 

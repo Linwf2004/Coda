@@ -706,3 +706,4 @@ func compatRenderPlatformImage<Content: View>(_ content: Content, scale: CGFloat
 // Retrigger: run #7 also failed to acquire an xcode-27 runner.
 // Retrigger: run #9 also failed to acquire an xcode-27 runner.
 // Retrigger: run #15 cancelled in queue, no macos-26 runner acquired.
+// Retrigger: run #16 also cancelled in queue, no macos-26 runner acquired.

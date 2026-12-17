@@ -116,14 +116,12 @@ struct PlaybackSourcePicker: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
                 }
-                if hasCustomSources {
-                    ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: .primaryAction) {
+                    if hasCustomSources {
                         Button { search.start() } label: { Label("查询其余", systemImage: "magnifyingglass") }
                             .disabled(search.isSearching || !search.hasUnasked)
                             .help("查询还没有结果的自定义音源，每个平台查到可用音质即停")
                     }
-                } else {
-                    ToolbarItem(placement: .primaryAction) { EmptyView() }
                 }
             }
             .disabled(player.isSwitchingAudioQuality)

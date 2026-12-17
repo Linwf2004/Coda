@@ -707,3 +707,20 @@ func compatRenderPlatformImage<Content: View>(_ content: Content, scale: CGFloat
 // Retrigger: run #9 also failed to acquire an xcode-27 runner.
 // Retrigger: run #15 cancelled in queue, no macos-26 runner acquired.
 // Retrigger: run #16 also cancelled in queue, no macos-26 runner acquired.
+
+// MARK: - MainActor.assumeIsolated (iOS 17+ / macOS 14+)
+//
+// Call sites guarantee they are already on the main actor (main-queue
+// callbacks). On newer systems use the real API, which also checks the
+// executor; on iOS 15/16 run the closure directly. The bit-cast drops the
+// @MainActor isolation the compiler cannot verify statically here; the
+// caller's guarantee is the same one assumeIsolated itself relies on.
+func compatMainActorAssumeIsolated<T>(_ operation: @MainActor () throws -> T) rethrows -> T {
+    if #available(iOS 17.0, macOS 14.0, *) {
+        return try MainActor.assumeIsolated(operation)
+    }
+    return try withoutActuallyEscaping(operation) { escapable in
+        let unisolated = unsafeBitCast(escapable, to: (() throws -> T).self)
+        return try unisolated()
+    }
+}

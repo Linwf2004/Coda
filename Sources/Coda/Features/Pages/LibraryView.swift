@@ -22,8 +22,8 @@ struct LibraryView: View {
             await saved
         }
         .toolbar {
-            if isPhone {
-                ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .primaryAction) {
+                if isPhone {
                     Button {
                         showSettings = true
                     } label: {
@@ -31,8 +31,6 @@ struct LibraryView: View {
                     }
                     .accessibilityLabel("设置")
                 }
-            } else {
-                ToolbarItem(placement: .primaryAction) { EmptyView() }
             }
         }
         .sheet(isPresented: $showSettings) {

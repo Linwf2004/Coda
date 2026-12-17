@@ -63,16 +63,14 @@ struct AlbumDetailView: View {
             }
         }
         .toolbar {
-            if errorMessage != nil, downloads.network.connected, album != nil || savedCollectionID != nil {
-                ToolbarItem(placement: .primaryAction) {
+            // ToolbarContentBuilder conditionals are iOS 16+; keep the
+            // condition inside the item's ViewBuilder for iOS 15.
+            ToolbarItem(placement: .primaryAction) {
+                if errorMessage != nil, downloads.network.connected, album != nil || savedCollectionID != nil {
                     Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
                         .accessibilityLabel("重试")
                         .help("重试")
                 }
-            } else {
-                // ToolbarContentBuilder.buildIf is iOS 16+; keep an empty
-                // item so the conditional compiles for iOS 15.
-                ToolbarItem(placement: .primaryAction) { EmptyView() }
             }
         }
     }

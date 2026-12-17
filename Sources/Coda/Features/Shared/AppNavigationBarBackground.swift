@@ -164,16 +164,14 @@ private struct AppRootNavigationTitle: ViewModifier {
             .navigationBarTitleDisplayMode(drawsTitle ? .inline : .large)
             .environment(\.appTabRootTitle, drawsTitle ? title : nil)
             .toolbar {
-                if drawsTitle {
-                    ToolbarItem(placement: .principal) {
+                ToolbarItem(placement: .principal) {
+                    if drawsTitle {
                         Text(title)
                             .font(.headline)
                             .opacity(mainTitleHidden ? 1 : 0)
                             .animation(.easeInOut(duration: 0.2), value: mainTitleHidden)
                             .accessibilityHidden(!mainTitleHidden)
                     }
-                } else {
-                    ToolbarItem(placement: .principal) { EmptyView() }
                 }
             }
             // While the title shows under the bar, the bar draws nothing over
@@ -184,14 +182,12 @@ private struct AppRootNavigationTitle: ViewModifier {
             .toolbar {
                 // AppKit's editor-style title moves leading when actions appear.
                 // Use the standard principal item for every compact root tab.
-                if compactWindowLayout && !player.showNowPlaying {
-                    ToolbarItem(placement: .principal) {
+                ToolbarItem(placement: .principal) {
+                    if compactWindowLayout && !player.showNowPlaying {
                         Text(title)
                             .font(.headline)
                             .accessibilityAddTraits(.isHeader)
                     }
-                } else {
-                    ToolbarItem(placement: .principal) { EmptyView() }
                 }
             }
             #endif

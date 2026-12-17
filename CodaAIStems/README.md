@@ -117,3 +117,5 @@ make            # 产出 build/CodaAIStems.dylib
 <!-- ci retry: run8 queue cancelled -->
 
 <!-- ci retry: 1.0.2 queue -->
+
+<!-- ci retry 2: 1.0.2 queue -->

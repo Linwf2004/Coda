@@ -52,3 +52,5 @@ make            # 产出 build/CodaAIStems.dylib
 <!-- build retry: runner queue -->
 <!-- build retry 2 -->
 <!-- build retry 3 -->
+
+<!-- ci retry: run7 queue cancelled -->

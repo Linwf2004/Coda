@@ -80,7 +80,7 @@ final class StemModelManager: ObservableObject {
         case failed(String)
     }
 
-    private static let log = Logger(subsystem: "coda.plugin.aistems", category: "stem-models")
+    private nonisolated static let log = Logger(subsystem: "coda.plugin.aistems", category: "stem-models")
     private static let selectedModelKey = "aistems.selectedStemModelID"
 
     @Published var selectedModelID: String {
@@ -202,7 +202,8 @@ final class StemModelManager: ObservableObject {
 
         // Detached: file IO and delegate callbacks must not run on the main actor.
         let task = Task.detached(priority: .userInitiated) { [weak self] in
-            await self?.performDownload(model: model, totalExpected: totalExpected)
+            guard let self else { return }
+            await self.performDownload(model: model, totalExpected: totalExpected)
         }
         downloadTasks[model.id] = task
     }

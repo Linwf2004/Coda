@@ -724,3 +724,4 @@ func compatMainActorAssumeIsolated<T>(_ operation: @MainActor () throws -> T) re
         return try unisolated()
     }
 }
+// Retrigger: run #18 cancelled in queue, no macos-26 runner acquired.

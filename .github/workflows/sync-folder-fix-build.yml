@@ -47,7 +47,7 @@ jobs:
           p.write_text(s2)
           print("patched")
           PY
-          grep -A3 "Single selection" Sources/Coda/Features/Sync/SyncSettingsSection.swift
+          grep -n "allowsMultipleSelection" Sources/Coda/Features/Sync/SyncSettingsSection.swift
 
       - name: Build unsigned iOS IPA
         run: |

@@ -1,0 +1,151 @@
+name: Coda Daily Widget IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [daily-widget]
+    paths:
+      - ".github/workflows/daily-widget-build.yml"
+      - "daily-widget-patches/**"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-widget-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+  RELEASE_TAG: "daily-widget-0.1.702"
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Xcode
+        run: |
+          [ -d "$DEVELOPER_DIR" ] || { ls /Applications | grep -i xcode; exit 1; }
+          xcodebuild -version
+
+      - name: Download sources and apply patches
+        run: |
+          set -x
+          curl -fL --retry 3 https://codeload.github.com/zhay1/Coda-Public/tar.gz/refs/tags/v0.1.702 -o "$RUNNER_TEMP/zhay.tgz"
+          curl -fL --retry 3 https://github.com/meizijiu-18/CodaTweak/releases/download/v2.1/CodaTweak-v2.1-source.zip -o "$RUNNER_TEMP/tweak.zip"
+          mkdir -p "$RUNNER_TEMP/zhay" "$RUNNER_TEMP/tweak"
+          tar xzf "$RUNNER_TEMP/zhay.tgz" -C "$RUNNER_TEMP/zhay" --strip-components=1
+          unzip -q "$RUNNER_TEMP/tweak.zip" -d "$RUNNER_TEMP/tweak"
+          python3 daily-widget-patches/apply_patches.py "$RUNNER_TEMP/zhay" "$RUNNER_TEMP/tweak" daily-widget-patches
+
+      - name: Build main app IPA
+        run: |
+          cd "$RUNNER_TEMP/zhay"
+          xcodebuild -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ios-dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            PRODUCT_BUNDLE_IDENTIFIER=com.iwrpu.bssh \
+            MARKETING_VERSION=0.1.702 \
+            build 2>&1 | tee "$RUNNER_TEMP/main-build.log"
+          test ${PIPESTATUS[0]} -eq 0 || { grep -E 'error:' "$RUNNER_TEMP/main-build.log" | head -30; exit 1; }
+          APP="$RUNNER_TEMP/ios-dd/Build/Products/Release-iphoneos/CodaIOS.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+
+      - name: Build tweak dylib and widget appex
+        run: |
+          cd "$RUNNER_TEMP/tweak"
+          xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0 -fobjc-arc -O2 -c src/CodaTweak.m -o CodaTweak.o
+          xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0 -fobjc-arc -O2 -c src/WidgetBridge.m -o WidgetBridge.o
+          xcrun -sdk iphoneos swiftc -target arm64-apple-ios16.0 -O -emit-library \
+            -o CodaTweak.dylib src/WidgetReload.swift CodaTweak.o WidgetBridge.o \
+            -Xlinker -install_name -Xlinker @executable_path/Frameworks/CodaTweak.dylib \
+            -framework UIKit -framework Foundation \
+            -framework CoreGraphics -framework QuartzCore \
+            -framework MediaPlayer -framework AVFoundation -framework WidgetKit
+          xcodebuild -project widget/CodaWidget.xcodeproj -scheme CodaWidget \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            SYMROOT="$PWD/build-widget" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee widget-build.log
+          test ${PIPESTATUS[0]} -eq 0 || { grep -E 'error:' widget-build.log | head -30; exit 1; }
+          cp -R build-widget/Release-iphoneos/CodaWidget.appex CodaWidget.appex
+          python3 - <<'PY'
+          import plistlib
+          p = plistlib.load(open('CodaWidget.appex/Info.plist','rb'))
+          assert p['CFBundleIdentifier'] == 'com.iwrpu.bssh.widget', p
+          assert p['CFBundleShortVersionString'] == '0.1.702', p
+          print("appex ok", p['CFBundleIdentifier'], p['CFBundleShortVersionString'])
+          PY
+          strings CodaWidget.appex/CodaWidget | grep -F 'CodaDailyWidget'
+          strings CodaWidget.appex/CodaWidget | grep -F 'daily-widget.json'
+
+      - name: Assemble all-in-one IPA
+        run: |
+          set -x
+          WORK="$RUNNER_TEMP/assemble"
+          mkdir -p "$WORK/Payload"
+          cp -R "$APP" "$WORK/Payload/"
+          APPDIR=$(ls -d "$WORK"/Payload/*.app)
+          mkdir -p "$APPDIR/Frameworks" "$APPDIR/PlugIns"
+          cp "$RUNNER_TEMP/tweak/CodaTweak.dylib" "$APPDIR/Frameworks/"
+          cp -R "$RUNNER_TEMP/tweak/CodaWidget.appex" "$APPDIR/PlugIns/"
+          python3 - "$APPDIR" <<'PY'
+          import plistlib, struct, sys, pathlib
+          app = pathlib.Path(sys.argv[1])
+          info = plistlib.load(open(app/"Info.plist","rb"))
+          exe = app / info["CFBundleExecutable"]
+          data = bytearray(exe.read_bytes())
+          ncmds, sizeofcmds = struct.unpack_from("<II", data, 16)
+          path = b"@executable_path/Frameworks/CodaTweak.dylib\0"
+          cmdsize = (24 + len(path) + 7)//8*8
+          cmd = struct.pack("<IIIIII", 0xc, cmdsize, 24, 2, 0, 0) + path
+          cmd = cmd.ljust(cmdsize, b"\0")
+          pos = 32 + sizeofcmds
+          assert data[pos:pos+cmdsize] == b"\0"*cmdsize, "no header padding"
+          data[pos:pos+cmdsize] = cmd
+          struct.pack_into("<II", data, 16, ncmds+1, sizeofcmds+cmdsize)
+          exe.write_bytes(data)
+          print("injected LC_LOAD_DYLIB into", exe.name)
+          PY
+          cat > "$RUNNER_TEMP/group.entitlements" <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>com.apple.security.application-groups</key>
+            <array>
+              <string>group.wow.caicai.coda</string>
+            </array>
+          </dict>
+          </plist>
+          EOF
+          rm -rf "$APPDIR/_CodeSignature" "$APPDIR/embedded.mobileprovision" \
+                 "$APPDIR/PlugIns/CodaWidget.appex/_CodeSignature"
+          codesign -f -s - --entitlements "$RUNNER_TEMP/group.entitlements" \
+            --generate-entitlement-der "$APPDIR/PlugIns/CodaWidget.appex"
+          codesign -f -s - --entitlements "$RUNNER_TEMP/group.entitlements" \
+            --generate-entitlement-der "$APPDIR"
+          codesign -d --entitlements :- "$APPDIR" 2>/dev/null | grep -A2 application-groups
+          codesign -d --entitlements :- "$APPDIR/PlugIns/CodaWidget.appex" 2>/dev/null | grep -A2 application-groups
+          mkdir -p dist
+          (cd "$WORK" && zip -qry "$GITHUB_WORKSPACE/dist/Coda-0.1.702-daily-widget.ipa" Payload)
+          ls -lh dist/
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release delete "$RELEASE_TAG" --yes --cleanup-tag
+          fi
+          gh release create "$RELEASE_TAG" \
+            --target "$GITHUB_SHA" \
+            --title "Coda 0.1.702 每日推荐小组件 + iCloud 同步修复" \
+            --notes "zhay1 v0.1.702 + iCloud 选文件夹单选修复 + 每日推荐小组件（动态平台）+ 设置小组件选项 + CodaTweak v2.1 播放小组件，包名 com.iwrpu.bssh，未签名。" \
+            "dist/Coda-0.1.702-daily-widget.ipa"

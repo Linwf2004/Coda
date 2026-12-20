@@ -34,13 +34,13 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
      """            if let error = errorMessage {
                 Text(error).font(Theme.Typography.caption).foregroundStyle(.red)
             }
-            Text("选择方法：点「选择同步文件夹」，进入要同步的文件夹（空文件夹也可以），点右上角「打开」。不行再用下面的备用选择：在上一级勾选文件夹左侧圆圈点「打开」。")
+            Text("选择方法：点「选择同步文件夹」，在上一级勾选文件夹左侧圆圈（空文件夹也可以，不要进入），点右上角「打开」；也可以进入文件夹勾选里面任意文件。不行再用备用选择。")
                 .font(Theme.Typography.caption).foregroundStyle(.secondary)
             if let lastPickDiagnostic {
                 Text(lastPickDiagnostic).font(Theme.Typography.caption).foregroundStyle(.secondary)
             }
             Button("选择同步文件夹") { pickDirectory() }
-            Button("备用选择（勾选文件夹或文件）") { pickDirectoryUIKit() }
+            Button("备用选择（单选文件夹）") { pickDirectorySingle() }
                 .font(Theme.Typography.caption)"""),
     ("        fileImporter.present([.folder], allowsMultipleSelection: allowsMultipleSelection) { result in",
      "        lastPickDiagnostic = \"已打开选择器：在上一级勾选文件夹左侧圆圈（不要进入），点右上角打开；空文件夹也可以\"\n        fileImporter.present([.folder, .item], allowsMultipleSelection: allowsMultipleSelection) { result in"),
@@ -69,10 +69,22 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
                     }
                 }"""),
     ("    private func pickDirectory() {",
-     """    private func pickDirectory() {
-        lastPickDiagnostic = "已打开选择器（SwiftUI）：进入同步文件夹，点右上角打开；空文件夹也可以"
-        RunLog.info(.sync, "打开同步文件夹选择器 SwiftUI fileImporter")
-        showFolderImporter = true
+     """    private func pickDirectory() { pickDirectoryUIKit() }
+
+    private func pickDirectorySingle() {
+        lastPickDiagnostic = "已打开备用选择器（单选）：点选文件夹，或进入文件夹点右上角打开"
+        RunLog.info(.sync, "打开同步文件夹选择器 UIKit 单选")
+        fileImporter.present([.folder], allowsMultipleSelection: false) { result in
+            RunLog.info(.sync, "单选选择器 completion")
+            switch result {
+            case .success(let urls):
+                if let url = urls.first { handlePickedDirectory(url) }
+                else { lastPickDiagnostic = "选择回调为空" }
+            case .failure(let error):
+                lastPickDiagnostic = "选择失败/取消：\(error.localizedDescription)"
+                RunLog.error(.sync, "单选选择器失败：\(error.localizedDescription)")
+            }
+        }
     }
 
     private func handlePickedDirectory(_ directory: URL) {
@@ -97,23 +109,6 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
     }
 
     private func pickDirectoryUIKit() {"""),
-    ("""        } header: {
-            SettingsPageHeader("iCloud 同步")
-        }""",
-     """        } header: {
-            SettingsPageHeader("iCloud 同步")
-        }
-        .fileImporter(isPresented: $showFolderImporter, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
-            switch result {
-            case .success(let urls):
-                RunLog.info(.sync, "SwiftUI 选择器回调：\\(urls.map(\\.path).joined(separator: \", \"))")
-                if let url = urls.first { handlePickedDirectory(url) }
-                else { lastPickDiagnostic = "选择回调为空" }
-            case .failure(let error):
-                RunLog.error(.sync, "SwiftUI 选择器失败/取消：\\(error.localizedDescription)")
-                lastPickDiagnostic = "选择失败/取消：\\(error.localizedDescription)"
-            }
-        }"""),
     ("""            case .failure(let error):
                 if (error as? CocoaError)?.code != .userCancelled {""",
      """            case .failure(let error):

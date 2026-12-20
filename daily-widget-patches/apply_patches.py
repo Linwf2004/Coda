@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Apply daily-widget patches. Usage: apply_patches.py <zhay-src> <codatweak-src> <patch-dir>"""
+import pathlib, re, shutil, sys
+
+zhay, tweak, patches = map(pathlib.Path, sys.argv[1:4])
+
+def edit(path, pairs):
+    s = path.read_text()
+    for old, new in pairs:
+        assert old in s, f"anchor not found in {path}: {old[:80]!r}"
+        s = s.replace(old, new, 1)
+    path.write_text(s)
+    print("patched", path)
+
+# --- main app: new files ---
+dest = zhay / "Sources/Coda/Features/Widget"
+dest.mkdir(parents=True, exist_ok=True)
+for f in ["WidgetDailyExporter.swift", "DailyWidgetSettingsSection.swift", "DailyWidgetDeepLink.swift"]:
+    shutil.copy(patches / "mainapp" / f, dest / f)
+    print("copied", f)
+
+# iCloud folder picker fix (single selection)
+edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift",
+     [("let allowsMultipleSelection = true", "let allowsMultipleSelection = false")])
+
+# IOSMainWindow triggers + deep link
+edit(zhay / "Sources/Coda/Features/IOSMainWindow.swift", [
+    ("""        .onChange(of: account.sessionRevision) { _ in
+            homePath = []; explorePath = []; libraryPath = []; searchPath = []; iPadPath = []
+        }""",
+     """        .onChange(of: account.sessionRevision) { _ in
+            homePath = []; explorePath = []; libraryPath = []; searchPath = []; iPadPath = []
+            WidgetDailyExporter.shared.refresh()
+        }"""),
+    ("""            .task {
+                await DownloadManager.shared.start()
+                await account.bootstrap()""",
+     """            .task {
+                await DownloadManager.shared.start()
+                await account.bootstrap()
+                WidgetDailyExporter.shared.refreshIfNeeded()"""),
+])
+
+# scenePhase + onOpenURL: anchor on the .task block end is fragile; append
+# modifiers after the task block via the autoCheckUpdates tail.
+s = (zhay / "Sources/Coda/Features/IOSMainWindow.swift").read_text()
+anchor = "                if settings.autoCheckUpdates {"
+assert anchor in s
+# insert after the closing of .task: find the first "\n            }\n" after anchor block
+idx = s.index(anchor)
+end = s.index("\n            }\n", idx) + len("\n            }\n")
+inject = """            .onChange(of: scenePhase) { phase in
+                if phase == .active { WidgetDailyExporter.shared.refreshIfNeeded() }
+            }
+            .onOpenURL { url in
+                Task { await DailyWidgetDeepLink.handle(url, openDestination: openDestination) }
+            }
+"""
+s = s[:end] + inject + s[end:]
+(zhay / "Sources/Coda/Features/IOSMainWindow.swift").write_text(s)
+print("patched IOSMainWindow scenePhase/onOpenURL")
+
+# Settings entry
+edit(zhay / "Sources/Coda/Features/Pages/SettingsView.swift", [
+    ("    case sync\n", "    case sync\n    #if os(iOS)\n    case dailyWidget\n    #endif\n"),
+    ("""                SettingsPageLink(page: .storage, title: "存储空间", systemImage: "internaldrive")
+                SyncSettingsLink()""",
+     """                SettingsPageLink(page: .storage, title: "存储空间", systemImage: "internaldrive")
+                SyncSettingsLink()
+                #if os(iOS)
+                SettingsPageLink(page: .dailyWidget, title: "小组件", systemImage: "square.grid.2x2")
+                #endif"""),
+    ("        case .sync: SyncSettingsPage()\n",
+     "        case .sync: SyncSettingsPage()\n        #if os(iOS)\n        case .dailyWidget: DailyWidgetSettingsPage()\n        #endif\n"),
+])
+
+# Info.plist URL scheme
+info = list(zhay.glob("Sources/**/Info.plist"))
+target = None
+for p in info:
+    if "iOS" in str(p):
+        target = p
+assert target, f"Info.plist not found: {info}"
+s = target.read_text()
+if "CFBundleURLTypes" not in s:
+    assert "</dict>" in s
+    s = s.rsplit("</dict>", 1)[0] + """    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>wow.caicai.coda.widget</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>coda-widget</string>
+            </array>
+        </dict>
+    </array>
+</dict>""" + s.rsplit("</dict>", 1)[1]
+    target.write_text(s)
+    print("patched", target)
+
+# --- widget extension ---
+shutil.copy(patches / "widget" / "CodaDailyWidget.swift", tweak / "widget" / "CodaDailyWidget.swift")
+edit(tweak / "widget" / "CodaWidget.swift", [
+    ("@main struct CodaWidgetBundle:WidgetBundle{var body:some Widget{CodaWidget()}}",
+     "@main struct CodaWidgetBundle:WidgetBundle{\n var body:some Widget{\n  CodaWidget()\n  CodaDailyWidget()\n }\n}"),
+])
+pbx = tweak / "widget" / "CodaWidget.xcodeproj" / "project.pbxproj"
+s = pbx.read_text()
+s = s.replace('MARKETING_VERSION = "0.1.8-beta1";', 'MARKETING_VERSION = "0.1.702";')
+s = s.replace("PRODUCT_BUNDLE_IDENTIFIER = wow.caicai.coda.widget;",
+              "PRODUCT_BUNDLE_IDENTIFIER = com.iwrpu.bssh.widget;")
+# four inserts, anchored on CodaWidget.swift lines
+lines = s.split("\n")
+out = []
+for line in lines:
+    out.append(line)
+    if "AA0000000000000000000001 /* CodaWidget.swift in Sources */ = {isa = PBXBuildFile" in line:
+        out.append("\t\tAA0000000000000000000017 /* CodaDailyWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000018 /* CodaDailyWidget.swift */; };")
+    elif "AA0000000000000000000002 /* CodaWidget.swift */ = {isa = PBXFileReference" in line:
+        out.append("\t\tAA0000000000000000000018 /* CodaDailyWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodaDailyWidget.swift; sourceTree = \"<group>\"; };")
+    elif line.strip() == "AA0000000000000000000002 /* CodaWidget.swift */,":
+        out.append("\t\t\t\tAA0000000000000000000018 /* CodaDailyWidget.swift */,")
+    elif line.strip() == "AA0000000000000000000001 /* CodaWidget.swift in Sources */,":
+        out.append("\t\t\t\tAA0000000000000000000017 /* CodaDailyWidget.swift in Sources */,")
+s = "\n".join(out)
+assert s.count("CodaDailyWidget.swift") >= 4, "pbxproj inserts failed"
+assert "com.iwrpu.bssh.widget" in s and "0.1.702" in s
+pbx.write_text(s)
+print("patched pbxproj")
+print("ALL PATCHES OK")

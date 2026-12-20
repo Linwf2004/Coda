@@ -1,0 +1,89 @@
+name: Coda 0.1.702 Sync Folder Fix IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [sync-folder-fix]
+    paths:
+      - ".github/workflows/sync-folder-fix-build.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-folder-fix-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+  RELEASE_TAG: "sync-folder-fix-0.1.702"
+
+jobs:
+  build-ipa:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Check pinned Xcode
+        run: |
+          [ -d "$DEVELOPER_DIR" ] || { echo "Pinned Xcode not on this runner: $DEVELOPER_DIR" >&2; ls /Applications | grep -i xcode >&2; exit 1; }
+          xcodebuild -version
+
+      - name: Download zhay1 Coda-Public v0.1.702 source and patch folder picker
+        run: |
+          curl -sL https://codeload.github.com/zhay1/Coda-Public/tar.gz/refs/tags/v0.1.702 -o "$RUNNER_TEMP/src.tgz"
+          mkdir -p "$RUNNER_TEMP/src"
+          tar xzf "$RUNNER_TEMP/src.tgz" -C "$RUNNER_TEMP/src" --strip-components=1
+          cd "$RUNNER_TEMP/src"
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path("Sources/Coda/Features/Sync/SyncSettingsSection.swift")
+          s = p.read_text()
+          old = """        // Multiple selection on iOS, as for sources and plugins: re-signed
+          // installs can leave a single-selection picker unresponsive. Never
+          // `asCopy`: sync needs the folder itself, not a copy of it.
+          #if os(iOS)
+          let allowsMultipleSelection = true
+          #else
+          let allowsMultipleSelection = false
+          #endif"""
+          new = """        // Single selection for folders: in multiple-selection mode the
+          // picker requires checking items, but folders navigate instead of
+          // checking and files are not selectable, so Open never responds.
+          // Never `asCopy`: sync needs the folder itself, not a copy of it.
+          let allowsMultipleSelection = false"""
+          assert old in s, "patch target not found"
+          p.write_text(s.replace(old, new))
+          print("patched SyncSettingsSection.swift")
+          PY
+          grep -A3 "Single selection" Sources/Coda/Features/Sync/SyncSettingsSection.swift
+
+      - name: Build unsigned iOS IPA
+        run: |
+          cd "$RUNNER_TEMP/src"
+          xcodebuild -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ios-dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            PRODUCT_BUNDLE_IDENTIFIER=com.iwrpu.bssh \
+            MARKETING_VERSION=0.1.702 \
+            build
+          APP="$RUNNER_TEMP/ios-dd/Build/Products/Release-iphoneos/CodaIOS.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          mkdir -p "$GITHUB_WORKSPACE/dist" "$RUNNER_TEMP/payload/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/payload/Payload/"
+          (cd "$RUNNER_TEMP/payload" && zip -qry "$GITHUB_WORKSPACE/dist/Coda-iOS-0.1.702-syncfix.ipa" Payload)
+          ls -lh "$GITHUB_WORKSPACE/dist/"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release delete "$RELEASE_TAG" --yes --cleanup-tag
+          fi
+          gh release create "$RELEASE_TAG" \
+            --target "$GITHUB_SHA" \
+            --title "Coda 0.1.702 iCloud 同步选文件夹修复" \
+            --notes "zhay1/Coda-Public v0.1.702 源码 + 同步文件夹改单选修复，包名 com.iwrpu.bssh，未签名 IPA。" \
+            "dist/Coda-iOS-0.1.702-syncfix.ipa"

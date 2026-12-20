@@ -27,18 +27,21 @@ for f in ["WidgetDailyExporter.swift", "DailyWidgetSettingsSection.swift", "Dail
 # diagnostic of the last pick/connect result for screenshots.
 edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
     ("    @State private var connectionError: String?",
-     "    @State private var connectionError: String?\n    @State private var lastPickDiagnostic: String?"),
+     "    @State private var connectionError: String?\n    @State private var lastPickDiagnostic: String?\n    @State private var showFolderImporter = false"),
     ("""            if let error = errorMessage {
                 Text(error).font(Theme.Typography.caption).foregroundStyle(.red)
             }""",
      """            if let error = errorMessage {
                 Text(error).font(Theme.Typography.caption).foregroundStyle(.red)
             }
-            Text("选择方法：在上一级目录勾选同步文件夹左侧的圆圈（不要进入文件夹），再点右上角「打开」。空文件夹也可以；也可以进入文件夹勾选里面任意文件点「打开」。")
+            Text("选择方法：点「选择同步文件夹」，进入要同步的文件夹（空文件夹也可以），点右上角「打开」。不行再用下面的备用选择：在上一级勾选文件夹左侧圆圈点「打开」。")
                 .font(Theme.Typography.caption).foregroundStyle(.secondary)
             if let lastPickDiagnostic {
                 Text(lastPickDiagnostic).font(Theme.Typography.caption).foregroundStyle(.secondary)
-            }"""),
+            }
+            Button("选择同步文件夹") { pickDirectory() }
+            Button("备用选择（勾选文件夹或文件）") { pickDirectoryUIKit() }
+                .font(Theme.Typography.caption)"""),
     ("        fileImporter.present([.folder], allowsMultipleSelection: allowsMultipleSelection) { result in",
      "        lastPickDiagnostic = \"已打开选择器：在上一级勾选文件夹左侧圆圈（不要进入），点右上角打开；空文件夹也可以\"\n        fileImporter.present([.folder, .item], allowsMultipleSelection: allowsMultipleSelection) { result in"),
     ("""            case .success(let directories):
@@ -65,6 +68,52 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
                         lastPickDiagnostic = "连接失败：\(sync.errorMessage ?? \"未知错误\")"
                     }
                 }"""),
+    ("    private func pickDirectory() {",
+     """    private func pickDirectory() {
+        lastPickDiagnostic = "已打开选择器（SwiftUI）：进入同步文件夹，点右上角打开；空文件夹也可以"
+        RunLog.info(.sync, "打开同步文件夹选择器 SwiftUI fileImporter")
+        showFolderImporter = true
+    }
+
+    private func handlePickedDirectory(_ directory: URL) {
+        connectionError = nil
+        lastPickDiagnostic = "正在连接：\\(directory.lastPathComponent)"
+        RunLog.info(.sync, "同步文件夹已选：\\(directory.path)")
+        Task {
+            let connectTask = Task { await sync.connect(to: directory) }
+            Task {
+                try? await Task.sleep(for: .seconds(30))
+                if !sync.connected {
+                    lastPickDiagnostic = "连接超时（30秒）：\\(sync.errorMessage ?? \"无错误信息\")"
+                    RunLog.error(.sync, "同步文件夹连接超时")
+                }
+            }
+            await connectTask.value
+            lastPickDiagnostic = sync.connected
+                ? "已连接同步文件夹：\\(sync.directoryName ?? directory.lastPathComponent)"
+                : "连接失败：\\(sync.errorMessage ?? \"未知错误\")"
+            RunLog.info(.sync, lastPickDiagnostic ?? "")
+        }
+    }
+
+    private func pickDirectoryUIKit() {"""),
+    ("""        } header: {
+            SettingsPageHeader("iCloud 同步")
+        }""",
+     """        } header: {
+            SettingsPageHeader("iCloud 同步")
+        }
+        .fileImporter(isPresented: $showFolderImporter, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                RunLog.info(.sync, "SwiftUI 选择器回调：\\(urls.map(\\.path).joined(separator: \", \"))")
+                if let url = urls.first { handlePickedDirectory(url) }
+                else { lastPickDiagnostic = "选择回调为空" }
+            case .failure(let error):
+                RunLog.error(.sync, "SwiftUI 选择器失败/取消：\\(error.localizedDescription)")
+                lastPickDiagnostic = "选择失败/取消：\\(error.localizedDescription)"
+            }
+        }"""),
     ("""            case .failure(let error):
                 if (error as? CocoaError)?.code != .userCancelled {""",
      """            case .failure(let error):
@@ -77,6 +126,12 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
 edit(zhay / "Sources/Coda/Features/Shared/FilePicker.swift", [
     ("            if let urls { self.finish(.success(urls)) } else { self.request = nil }",
      "            if let urls { self.finish(.success(urls)) } else { self.finish(.failure(CocoaError(.userCancelled))) }"),
+    ("        presenter.present(picker, animated: true)",
+     "        RunLog.info(.sync, \"UIKit 选择器 present：types=\\(request.allowedContentTypes) multi=\\(request.allowsMultipleSelection)\")\n        presenter.present(picker, animated: true)"),
+    ("        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {",
+     "        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {\n            RunLog.info(.sync, \"UIKit 选择器回调：\\(urls.map(\\.path).joined(separator: \", \"))\")"),
+    ("        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {",
+     "        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {\n            RunLog.info(.sync, \"UIKit 选择器取消\")"),
     ("        pickerDelegate = delegate",
      """        pickerDelegate = delegate
         Task { @MainActor [weak picker] in

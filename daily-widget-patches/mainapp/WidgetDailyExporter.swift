@@ -83,7 +83,26 @@ enum DailyWidgetShared {
 
     /// 刷新小组件时间线。主 App 链接了 WidgetKit（autolink）时直接调；
     /// 同时发 Darwin 通知兜底。
+    private static var lastReloadStamp: TimeInterval = 0
+    private static var trailingReloadScheduled = false
     static func reloadWidget() {
+        // 合并高频 reload：WidgetKit 有刷新预算，导出/命令/状态发布
+        // 连发 reload 会把预算打光，之后切歌 reload 被系统吞掉，
+        // 表现为某个尺寸小组件间歇不刷新。1.5 秒内只发一次，
+        // 窗口内的后续请求安排一次尾随 reload，不丢最终状态。
+        let now = Date().timeIntervalSince1970
+        if now - lastReloadStamp < 1.5 {
+            if !trailingReloadScheduled {
+                trailingReloadScheduled = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                    trailingReloadScheduled = false
+                    lastReloadStamp = 0
+                    reloadWidget()
+                }
+            }
+            return
+        }
+        lastReloadStamp = now
         WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
         CFNotificationCenterPostNotification(
             CFNotificationCenterGetDarwinNotifyCenter(),

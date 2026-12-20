@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 #if os(iOS)
 
@@ -11,6 +12,54 @@ import Foundation
 @MainActor
 public enum DailyWidgetCommand {
     private static var observing = false
+    private static var cancellables: Set<AnyCancellable> = []
+    private static var lastPublishedKey = ""
+    private static var lastPlayDailyKey = ""
+    private static var lastPlayDailyStamp: TimeInterval = 0
+    private static var playDailyInFlight = false
+
+    /// 切歌/播放状态一变就写共享组并刷新日推小组件。
+    /// 之前只有点按瞬间 reload 一次，歌曲 resolve 完真正切过去时
+    /// WidgetBridge 只 reload CodaPlayerWidget，日推小组件歌名/封面
+    /// 停在旧歌（小号封面小、歌名截断，看起来完全没变）。
+    static func publishNowPlaying(force: Bool = false) {
+        let player = PlayerService.shared
+        let track = player.currentTrack
+        let title = track?.name ?? ""
+        let artist = track?.artistNames ?? ""
+        var indexKey = ""
+        if player.source == .daily, player.currentIndex >= 0, let track {
+            indexKey = "\(track.provider.rawValue):\(player.currentIndex)"
+        }
+        let key = "\(title)|\(artist)|\(player.isPlaying)|\(indexKey)"
+        guard force || key != lastPublishedKey else { return }
+        lastPublishedKey = key
+        let defaults = DailyWidgetShared.defaults
+        if !title.isEmpty {
+            defaults?.set(title, forKey: "title")
+            defaults?.set(artist, forKey: "artist")
+        }
+        defaults?.set(player.isPlaying, forKey: "playing")
+        defaults?.set(Date().timeIntervalSince1970, forKey: "dailyWidget.nowStamp")
+        if player.source == .daily, player.currentIndex >= 0, let track {
+            defaults?.set(player.currentIndex,
+                          forKey: "dailyWidget.queueIndex.\(track.provider.rawValue)")
+        }
+        defaults?.synchronize()
+        RunLog.info(.app, "小组件状态已发布：title=\(title) playing=\(player.isPlaying) index=\(indexKey)")
+        DailyWidgetShared.reloadWidget()
+    }
+
+    /// resolve 慢时点按瞬间的 reload 读到的还是旧歌，延迟补刷几次兜底，
+    /// 每次都走 publishNowPlaying 的变化检测，没变化不浪费 reload 预算。
+    static func schedulePublishRetries() {
+        for delay in [0.8, 2.5, 5.0] {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                publishNowPlaying()
+            }
+        }
+    }
 
     public static func startObserving() {
         guard !observing else { return }
@@ -22,6 +71,16 @@ public enum DailyWidgetCommand {
             },
             "coda.daily.command" as CFString, nil, .deliverImmediately)
         handlePending()
+        // 订阅当前歌曲/播放状态：切歌、自动下一首、暂停恢复都同步到小组件。
+        PlayerService.shared.$currentTrack
+            .receive(on: DispatchQueue.main)
+            .sink { _ in Task { @MainActor in publishNowPlaying(); schedulePublishRetries() } }
+            .store(in: &cancellables)
+        PlayerService.shared.$isPlaying
+            .receive(on: DispatchQueue.main)
+            .sink { _ in Task { @MainActor in publishNowPlaying() } }
+            .store(in: &cancellables)
+        publishNowPlaying()
     }
 
     public static func handlePending() {
@@ -52,38 +111,78 @@ public enum DailyWidgetCommand {
         switch action {
         case "next":
             PlayerService.shared.next()
+            publishNowPlaying(); schedulePublishRetries()
         case "previous":
             PlayerService.shared.previous()
+            publishNowPlaying(); schedulePublishRetries()
         case "toggle":
             PlayerService.shared.togglePlayPause()
+            publishNowPlaying(); schedulePublishRetries()
         case "playDaily":
-            // 冷启动时插件/账号可能还没 bootstrap 完，日推拉取会空/失败：
-            // 重试最多约 30 秒，等就绪后再播，而不是一次失败就丢命令。
-            if !AccountStore.shared.isBootstrapped { await AccountStore.shared.bootstrap() }
+            // 同一次点按可能两条路都到：宿主 intent 直接执行 + 命令文件
+            // 被 handlePending 再执行一遍。5 秒内同平台同位置只播一次，
+            // 避免双份拉取/resolve 互相打架造成间歇卡死。
+            let playKey = "\(providerRaw):\(index)"
+            let nowStamp = Date().timeIntervalSince1970
+            if playDailyInFlight || (playKey == lastPlayDailyKey && nowStamp - lastPlayDailyStamp < 5) {
+                RunLog.info(.app, "小组件 playDaily 去重跳过：\(playKey) inFlight=\(playDailyInFlight)")
+                return
+            }
+            playDailyInFlight = true
+            lastPlayDailyKey = playKey
+            lastPlayDailyStamp = nowStamp
+            defer { playDailyInFlight = false }
+            // 冷启动 bootstrap/日推拉取都加超时上限：之前最坏 30 秒重试
+            // 全程堵在 intent perform 里，系统超时后小组件像卡死。
+            // 现在 bootstrap ≤8 秒、单次拉取 ≤6 秒、最多 4 次间隔 1.5 秒。
+            if !AccountStore.shared.isBootstrapped {
+                await withTimeout(seconds: 8) { await AccountStore.shared.bootstrap() }
+            }
             var daily: [Track]?
             var provider: MusicProvider?
-            for attempt in 0..<10 {
+            for attempt in 0..<4 {
                 provider = MusicProvider(rawValue: providerRaw)
                     ?? AggregateMode.shared.providers.first
                 if let provider {
-                    daily = try? await MusicProviderContext.scope(provider) {
-                        try await MusicLibrary.dailyRecommendSongs()
+                    let fetched = await withTimeout(seconds: 6) {
+                        try? await MusicProviderContext.scope(provider) {
+                            try await MusicLibrary.dailyRecommendSongs()
+                        }
                     }
-                    if let daily, !daily.isEmpty { break }
+                    if let fetched, let songs = fetched, !songs.isEmpty { daily = songs; break }
                 }
-                if attempt < 9 { try? await Task.sleep(nanoseconds: 3_000_000_000) }
+                if attempt < 3 { try? await Task.sleep(nanoseconds: 1_500_000_000) }
             }
             guard let provider, let daily, !daily.isEmpty else {
+                RunLog.warning(.app, "小组件 playDaily 拉取超时/为空：provider=\(providerRaw)")
                 DailyWidgetShared.defaults?.set(false, forKey: "playing")
+                clearPending()
+                publishNowPlaying(force: true)
                 return
             }
             let track = daily[min(max(index, 0), daily.count - 1)]
             PlayerService.shared.play(tracks: daily, source: .daily, startAt: track, context: .daily)
             DailyWidgetShared.defaults?.set(index, forKey: "dailyWidget.queueIndex.\(provider.rawValue)")
             DailyWidgetShared.defaults?.set(true, forKey: "playing")
-            DailyWidgetShared.reloadWidget()
+            publishNowPlaying(force: true)
+            schedulePublishRetries()
         default:
             break
+        }
+    }
+    /// 超时兜底：operation 超过 seconds 还没回来就放弃等待（后台任务
+    /// 自行结束），intent 不被无限期堵住。
+    static func withTimeout<T>(seconds: Double,
+                               _ operation: @escaping () async -> T) async -> T? {
+        await withTaskGroup(of: T?.self) { group in
+            group.addTask { await operation() }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
         }
     }
 }
@@ -118,10 +217,11 @@ struct DailyPlayIntent: AudioPlaybackIntent {
         await DailyWidgetCommand.execute(action: "playDaily", providerRaw: providerID, index: index)
         // Wait until audio is actually playing before returning, so the
         // system does not reclaim the background-launched process.
-        for _ in 0..<20 {
+        for _ in 0..<12 {
             if await PlayerService.shared.isPlaying { break }
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
+        await MainActor.run { DailyWidgetCommand.publishNowPlaying(force: true) }
         RunLog.info(.app, "小组件播放 intent 结束：isPlaying=\(await PlayerService.shared.isPlaying)")
         return .result()
     }

@@ -76,8 +76,9 @@ func dailyWriteCommand(_ action:String,provider:String,index:Int){
  let stamp=Date().timeIntervalSince1970
  let d=UserDefaults(suiteName:groupID)
  // 防抖：0.8 秒内重复点按只发一条，避免命令堆积卡死。
- if stamp-(d?.double(forKey:"dailyWidget.lastCommandStamp") ?? 0) < 0.8 { return }
- d?.set(stamp,forKey:"dailyWidget.lastCommandStamp")
+ let stampKey="dailyWidget.lastCommandStamp.\(action)"
+ if stamp-(d?.double(forKey:stampKey) ?? 0) < 0.35 { return }
+ d?.set(stamp,forKey:stampKey)
  if let dir=FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:groupID){
   try? "\(stamp) \(action) \(provider) \(index)".write(
    to:dir.appendingPathComponent("daily-command.txt"),atomically:true,encoding:.utf8)
@@ -85,6 +86,20 @@ func dailyWriteCommand(_ action:String,provider:String,index:Int){
  CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
   CFNotificationName("coda.daily.command" as CFString),nil,nil,true)
  wlog("daily command \(action) provider=\(provider) index=\(index)")
+}
+
+// 乐观更新：点切歌/播放瞬间先把目标歌名歌手写进共享组再 reload，
+ // 不等宿主 resolve 完，歌名立刻变；宿主真正切过去后还会再发布校正。
+func dailyOptimistic(provider:String,index:Int){
+ let d=UserDefaults(suiteName:groupID)
+ guard let dir=FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:groupID),
+       let data=try? Data(contentsOf:dir.appendingPathComponent("daily-widget.json")),
+       let file=try? JSONDecoder().decode(DailyFile.self,from:data),
+       let plat=file.platforms.first(where:{$0.id.value == provider}),
+       plat.tracks.indices.contains(index) else{ return }
+ let t=plat.tracks[index]
+ if !t.name.isEmpty{ d?.set(t.name,forKey:"title"); d?.set(t.artist,forKey:"artist") }
+ d?.set(Date().timeIntervalSince1970,forKey:"dailyWidget.nowStamp"); d?.synchronize()
 }
 
 struct SwitchPlatformIntent:AppIntent{
@@ -116,11 +131,12 @@ struct DailyPlayIntent:AudioPlaybackIntent{
   // 乐观反馈：先让小组件显示加载态，冷启动慢也不像没反应；主 App 执行完清除。
   let d=UserDefaults(suiteName:groupID)
   d?.set(Date().timeIntervalSince1970,forKey:"dailyWidget.pendingPlayStamp"); d?.synchronize()
+  dailyOptimistic(provider:providerID,index:index)
   dailyWriteCommand("playDaily",provider:providerID,index:index)
   WidgetCenter.shared.reloadTimelines(ofKind:"CodaDailyWidget")
   // 冷启动等宿主后台初始化播起来（最多约 10 秒），避免 intent 立即结束
   // 系统把刚拉起的宿主进程回收；已在播放则立刻返回。
-  for _ in 0..<20{
+  for _ in 0..<12{
    if d?.bool(forKey:"playing") == true{ break }
    try? await Task.sleep(nanoseconds:500_000_000)
   }
@@ -160,6 +176,7 @@ struct DailyStepIntent:AudioPlaybackIntent{
   let next=total>0 ? (cur+delta+total)%total : 0
   d?.set(next,forKey:key); d?.synchronize()
   if d?.bool(forKey:"playing") == true{
+   dailyOptimistic(provider:providerID,index:next)
    dailyWriteCommand(delta>0 ? "next" : "previous",provider:providerID,index:next)
   }
   WidgetCenter.shared.reloadTimelines(ofKind:"CodaDailyWidget")
@@ -233,13 +250,20 @@ struct DailyProvider:TimelineProvider{
   let key="\(file.date)|\(selected.id.value)|\(q)|\(playing)|\(nowTitle)|\(layout)"
   if key != lastDailyLog{ lastDailyLog=key
    wlog("daily provider date=\(file.date) stale=\(stale) selected=\(selected.id.value) q=\(q)/\(tracks.count) playing=\(playing) layout=\(layout)") }
+  // 播放中封面跟当前歌走（导出 tracks[q] 封面优先，其次 WidgetBridge
+  // 的 coverName），不再永远是歌单封面——小号封面小，静态封面+
+  // 截断歌名看起来像切歌没刷新。未播放仍显示每日推荐歌单封面。
+  let bridgeCover=loadCover(d?.string(forKey:"coverName"))
+  let trackCover=tracks.indices.contains(q) ? tracks[q].cover : nil
+  let cover=playing ? (trackCover ?? bridgeCover ?? loadCover(selected.playlistCoverFile))
+                    : loadCover(selected.playlistCoverFile)
   return DailyEntry(date:date,hasData:true,fileDate:file.date,isStale:stale,
                     platforms:visible.map{DailyPlatformItem(id:$0.id.value,name:$0.name)},
                     selectedID:selected.id.value,selectedName:selected.name,selectedIndex:selIdx,
-                    tracks:tracks,playlistCover:loadCover(selected.playlistCoverFile),
+                    tracks:tracks,playlistCover:cover,
                     queueIndex:q,layout:layout,tapAction:tapAction,
                     playing:playing,nowTitle:nowTitle,nowArtist:nowArtist,
-                    pending:(d?.double(forKey:"dailyWidget.pendingPlayStamp") ?? 0) > Date().timeIntervalSince1970-25)
+                    pending:(d?.double(forKey:"dailyWidget.pendingPlayStamp") ?? 0) > Date().timeIntervalSince1970-12)
  }
  func placeholder(in context:Context)->DailyEntry{
   DailyEntry(date:Date(),hasData:true,fileDate:"",isStale:false,
@@ -254,7 +278,7 @@ struct DailyProvider:TimelineProvider{
   let now=Date(); let e=load(now)
   let cal=Calendar.current
   let tomorrow=cal.date(byAdding:.day,value:1,to:cal.startOfDay(for:now)) ?? now.addingTimeInterval(86400)
-  let policyDate=min(tomorrow.addingTimeInterval(300),now.addingTimeInterval(3600))
+  let policyDate=min(tomorrow.addingTimeInterval(300),now.addingTimeInterval(900))
   completion(Timeline(entries:[e],policy:.after(policyDate)))
  }
 }
@@ -395,7 +419,9 @@ struct DailyWidgetView:View{
     glassButton("backward.fill",size:36,iconSize:14)
    }.buttonStyle(.plain)
    if entry.pending && !entry.playing{
-    glassButton("hourglass",size:46,iconSize:18).opacity(0.7)
+    Button(intent:DailyPlayIntent(providerID:entry.selectedID,index:entry.queueIndex)){
+     glassButton("hourglass",size:46,iconSize:18).opacity(0.7)
+    }.buttonStyle(.plain)
    }else if entry.playing{
     Button(intent:DailyPauseIntent()){ glassButton("pause.fill",size:46,iconSize:18) }.buttonStyle(.plain)
    }else{
@@ -450,6 +476,8 @@ struct DailyWidgetView:View{
     VStack(alignment:.leading,spacing:2){
      Text(displayTitle).font(.system(size:13,weight:.bold)).foregroundColor(fg).lineLimit(1)
      Text(displayArtist).font(.system(size:11)).foregroundColor(.secondary).lineLimit(1)
+     Text("\(entry.queueIndex+1) / \(max(entry.tracks.count,1))")
+      .font(.system(size:9,weight:.medium)).foregroundColor(.secondary)
     }
     Spacer(minLength:0)
    }
@@ -463,7 +491,7 @@ struct DailyWidgetView:View{
    platformBar.frame(maxWidth:.infinity)
    if entry.layout == "grid"{
     HStack(alignment:.top,spacing:8){
-     ForEach(entry.tracks.prefix(6)){t in
+     ForEach(Array(entry.tracks.dropFirst(min(entry.queueIndex,max(entry.tracks.count-6,0))).prefix(6))){t in
       Link(destination:dailyTrackURL(provider:entry.selectedID,trackID:t.id,tapAction:entry.tapAction)){
        VStack(spacing:4){
         DailyCoverView(cover:t.cover,corner:8).aspectRatio(1,contentMode:.fit).frame(maxWidth:.infinity)
@@ -474,16 +502,17 @@ struct DailyWidgetView:View{
     }
    }else{
     VStack(spacing:5){
-     ForEach(Array(entry.tracks.prefix(entry.layout=="list3" ? 3 : entry.layout=="list5" ? 5 : 4))){t in
+     ForEach(Array(entry.tracks.enumerated().dropFirst(min(entry.queueIndex,max(entry.tracks.count-(entry.layout=="list3" ? 3 : entry.layout=="list5" ? 5 : 4),0))).prefix(entry.layout=="list3" ? 3 : entry.layout=="list5" ? 5 : 4)),id:\.offset){pair in
+      let t=pair.element; let isCurrent=pair.offset == entry.queueIndex
       Link(destination:dailyTrackURL(provider:entry.selectedID,trackID:t.id,tapAction:entry.tapAction)){
        HStack(spacing:10){
         DailyCoverView(cover:t.cover,corner:6).frame(width:32,height:32)
         VStack(alignment:.leading,spacing:2){
-         Text(t.name).font(.system(size:13,weight:.medium)).foregroundColor(fg).lineLimit(1)
+         Text(t.name).font(.system(size:13,weight:isCurrent ? .bold : .medium)).foregroundColor(isCurrent ? Color.accentColor : fg).lineLimit(1)
          Text(t.artist).font(.system(size:11)).foregroundColor(.secondary).lineLimit(1)
         }
         Spacer(minLength:0)
-        Image(systemName:"play.fill").font(.system(size:11)).foregroundColor(.secondary)
+        Image(systemName:isCurrent && entry.playing ? "pause.fill" : "play.fill").font(.system(size:11)).foregroundColor(isCurrent ? Color.accentColor : .secondary)
        }
       }
      }

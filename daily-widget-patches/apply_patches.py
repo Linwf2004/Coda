@@ -27,7 +27,7 @@ for f in ["WidgetDailyExporter.swift", "DailyWidgetSettingsSection.swift", "Dail
 # diagnostic of the last pick/connect result for screenshots.
 edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
     ("    @State private var connectionError: String?",
-     "    @State private var connectionError: String?\n    @State private var lastPickDiagnostic: String?\n    @State private var showFolderImporter = false\n    @State private var pendingEnable = false"),
+     "    @State private var connectionError: String?\n    @State private var lastPickDiagnostic: String?\n    @State private var showFolderImporter = false\n    @State private var pendingEnable = false\n    @State private var showPickGuide = false"),
     # Toggle: stay visually on while the picker/connect runs; only bounce
     # back with an explanation if the user cancels or it fails. Previously
     # the toggle bound straight to sync.enabled, which only flips after a
@@ -78,16 +78,21 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
      """            if let error = errorMessage {
                 Text(error).font(Theme.Typography.caption).foregroundStyle(.red)
             }
-            Text("选择方法：打开上方「同步」开关（或点「选择同步文件夹」），在选择器里点 Coda 文件夹进入，再点右上角「打开」选当前文件夹，选上后开关自动打开。取消选择开关会关回。不行再用备用勾选。")
+            Text("选择方法：打开上方「同步」开关后先看弹窗说明。推荐勾选法：不要点文件夹名字进入，点 Coda 文件夹左边的圆圈勾上，再点右上角「打开/完成」。选上后开关自动打开，诊断行显示完整路径。")
                 .font(Theme.Typography.caption).foregroundStyle(.secondary)
             if let lastPickDiagnostic {
                 Text(lastPickDiagnostic).font(Theme.Typography.caption).foregroundStyle(.secondary)
             }
-            Button("选择同步文件夹") { pendingEnable = true; pickDirectory() }
-            Button("备用选择（勾选文件夹）") { pendingEnable = true; pickDirectoryMulti() }
-                .font(Theme.Typography.caption)"""),
+            Button("选择同步文件夹") { pendingEnable = true; showPickGuide = true }
+                .confirmationDialog("选择同步文件夹", isPresented: $showPickGuide, titleVisibility: .visible) {
+                    Button("勾选法（推荐）") { pickDirectoryMulti() }
+                    Button("进入法（备用）") { pickDirectorySingle() }
+                    Button("取消", role: .cancel) { pendingEnable = false }
+                } message: {
+                    Text("勾选法：选择器里找到 iCloud Drive 里的 Coda 文件夹，不要点名字进入，点它左边的圆圈勾上（出现对勾），再点右上角「打开/完成」。\n进入法：点 Coda 文件夹进入里面，再点右上角「打开/完成」选当前文件夹。\n选上后同步开关自动打开。")
+                }"""),
     ("        fileImporter.present([.folder], allowsMultipleSelection: allowsMultipleSelection) { result in",
-     "        lastPickDiagnostic = \"已打开备用选择器：在上一级勾选 Coda 文件夹左侧圆圈（不要进入），点右上角「打开」；选上后同步开关自动打开\"\n        fileImporter.present([.folder], asCopy: false, allowsMultipleSelection: allowsMultipleSelection) { result in"),
+     "        lastPickDiagnostic = \"已打开选择器（勾选法）：不要点 Coda 文件夹名字进入，点它左边圆圈勾上，再点右上角「打开/完成」\"\n        fileImporter.present([.folder], asCopy: false, allowsMultipleSelection: allowsMultipleSelection) { result in"),
     ("""            case .success(let directories):
                 guard let directory = directories.first else { return }""",
      """            case .success(let directories):
@@ -120,10 +125,10 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
                     }
                 }"""),
     ("    private func pickDirectory() {",
-     """    private func pickDirectory() { pickDirectorySingle() }
+     """    private func pickDirectory() { showPickGuide = true }
 
     private func pickDirectorySingle() {
-        lastPickDiagnostic = "已打开选择器：点 Coda 文件夹进入，再点右上角「打开」；选上后同步开关自动打开"
+        lastPickDiagnostic = "已打开选择器（进入法）：点 Coda 文件夹进入里面，再点右上角「打开/完成」选当前文件夹"
         RunLog.info(.sync, "打开同步文件夹选择器 UIKit 单选（主选）")
         fileImporter.present([.folder], asCopy: false, allowsMultipleSelection: false) { result in
             RunLog.info(.sync, "单选选择器 completion")
@@ -133,7 +138,7 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
                 else { lastPickDiagnostic = "选择回调为空" }
             case .failure(let error):
                 pendingEnable = false
-                lastPickDiagnostic = "未选择文件夹，同步开关未打开（\(error.localizedDescription)）。重新打开开关，点 Coda 文件夹进入后点右上角「打开」"
+                lastPickDiagnostic = "未选择文件夹，同步开关未打开。重新打开开关，按弹窗说明用勾选法：点 Coda 文件夹左边圆圈勾上，再点右上角「打开/完成」"
                 RunLog.error(.sync, "单选选择器失败：\(error.localizedDescription)")
             }
         }

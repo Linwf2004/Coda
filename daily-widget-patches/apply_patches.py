@@ -34,7 +34,7 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
      """            if let error = errorMessage {
                 Text(error).font(Theme.Typography.caption).foregroundStyle(.red)
             }
-            Text("选择方法：点「选择同步文件夹」，在上一级勾选文件夹左侧圆圈（空文件夹也可以，不要进入），点右上角「打开」；也可以进入文件夹勾选里面任意文件。不行再用备用选择。")
+            Text("选择方法：点「选择同步文件夹」，在上一级勾选文件夹左侧圆圈（空文件夹也可以，不要进入），点右上角「打开」；不要进入文件夹勾文件。不行再用备用选择。")
                 .font(Theme.Typography.caption).foregroundStyle(.secondary)
             if let lastPickDiagnostic {
                 Text(lastPickDiagnostic).font(Theme.Typography.caption).foregroundStyle(.secondary)
@@ -43,14 +43,19 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
             Button("备用选择（单选文件夹）") { pickDirectorySingle() }
                 .font(Theme.Typography.caption)"""),
     ("        fileImporter.present([.folder], allowsMultipleSelection: allowsMultipleSelection) { result in",
-     "        lastPickDiagnostic = \"已打开选择器：在上一级勾选文件夹左侧圆圈（不要进入），点右上角打开；空文件夹也可以\"\n        fileImporter.present([.folder, .item], allowsMultipleSelection: allowsMultipleSelection) { result in"),
+     "        lastPickDiagnostic = \"已打开选择器：在上一级勾选文件夹左侧圆圈（不要进入），点右上角打开；空文件夹也可以\"\n        fileImporter.present([.folder], asCopy: false, allowsMultipleSelection: allowsMultipleSelection) { result in"),
     ("""            case .success(let directories):
                 guard let directory = directories.first else { return }""",
      """            case .success(let directories):
                 lastPickDiagnostic = "选择回调：\(directories.map(\\.lastPathComponent).joined(separator: \", \"))"
                 guard let picked = directories.first else { return }
                 let isDirectory = (try? picked.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? picked.hasDirectoryPath
-                let directory = isDirectory ? picked : picked.deletingLastPathComponent()"""),
+                let directory = isDirectory ? picked : picked.deletingLastPathComponent()
+                if directory.path.contains("-Inbox/") || directory.path.contains("/tmp/") {
+                    lastPickDiagnostic = "选择拿到的是临时副本，已拒绝：\(directory.path)，请重新选择文件夹"
+                    RunLog.error(.sync, "拒绝 Inbox 副本路径：\(directory.path)")
+                    return
+                }"""),
     ("                Task { await sync.connect(to: directory) }",
      """                lastPickDiagnostic = "正在连接：\(directory.lastPathComponent)"
                 Task {
@@ -63,7 +68,7 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
                     }
                     await connectTask.value
                     if sync.connected {
-                        lastPickDiagnostic = "已连接同步文件夹：\(sync.directoryName ?? directory.lastPathComponent)"
+                        lastPickDiagnostic = "已连接同步文件夹：\(directory.path)"
                     } else if lastPickDiagnostic?.contains("超时") != true {
                         lastPickDiagnostic = "连接失败：\(sync.errorMessage ?? \"未知错误\")"
                     }
@@ -74,7 +79,7 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
     private func pickDirectorySingle() {
         lastPickDiagnostic = "已打开备用选择器（单选）：点选文件夹，或进入文件夹点右上角打开"
         RunLog.info(.sync, "打开同步文件夹选择器 UIKit 单选")
-        fileImporter.present([.folder], allowsMultipleSelection: false) { result in
+        fileImporter.present([.folder], asCopy: false, allowsMultipleSelection: false) { result in
             RunLog.info(.sync, "单选选择器 completion")
             switch result {
             case .success(let urls):
@@ -88,6 +93,11 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
     }
 
     private func handlePickedDirectory(_ directory: URL) {
+        if directory.path.contains("-Inbox/") || directory.path.contains("/tmp/") {
+            lastPickDiagnostic = "选择拿到的是临时副本，已拒绝：\(directory.path)，请重新选择文件夹"
+            RunLog.error(.sync, "拒绝 Inbox 副本路径：\(directory.path)")
+            return
+        }
         connectionError = nil
         lastPickDiagnostic = "正在连接：\\(directory.lastPathComponent)"
         RunLog.info(.sync, "同步文件夹已选：\\(directory.path)")
@@ -102,7 +112,7 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
             }
             await connectTask.value
             lastPickDiagnostic = sync.connected
-                ? "已连接同步文件夹：\\(sync.directoryName ?? directory.lastPathComponent)"
+                ? "已连接同步文件夹：\\(directory.path)"
                 : "连接失败：\\(sync.errorMessage ?? \"未知错误\")"
             RunLog.info(.sync, lastPickDiagnostic ?? "")
         }
@@ -114,6 +124,13 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
      """            case .failure(let error):
                 lastPickDiagnostic = "选择失败：\(error.localizedDescription)"
                 if (error as? CocoaError)?.code != .userCancelled {"""),
+])
+
+# SyncRepository: never connect to a picker Inbox copy (tmp), it dies on
+# relaunch/cleanup and sync would write the copy, not the iCloud folder.
+edit(zhay / "Sources/Coda/Core/Sync/SyncRepository.swift", [
+    ("    func connect(to selectedURL: URL, connectionID: UUID) throws -> Data {\n        disconnect()",
+     "    func connect(to selectedURL: URL, connectionID: UUID) throws -> Data {\n        if selectedURL.path.contains(\"-Inbox/\") || selectedURL.path.contains(\"/tmp/\") { throw SyncError.unavailable }\n        disconnect()"),
 ])
 
 # FilePicker: cancellation must reach completion (diagnostic), and a

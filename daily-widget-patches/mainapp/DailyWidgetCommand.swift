@@ -74,11 +74,11 @@ public enum DailyWidgetCommand {
         // 订阅当前歌曲/播放状态：切歌、自动下一首、暂停恢复都同步到小组件。
         PlayerService.shared.$currentTrack
             .receive(on: DispatchQueue.main)
-            .sink { _ in Task { @MainActor in publishNowPlaying(); schedulePublishRetries() } }
+            .sink { _ in Task { @MainActor in DailyWidgetCommand.publishNowPlaying(); DailyWidgetCommand.schedulePublishRetries() } }
             .store(in: &cancellables)
         PlayerService.shared.$isPlaying
             .receive(on: DispatchQueue.main)
-            .sink { _ in Task { @MainActor in publishNowPlaying() } }
+            .sink { _ in Task { @MainActor in DailyWidgetCommand.publishNowPlaying() } }
             .store(in: &cancellables)
         publishNowPlaying()
     }
@@ -174,16 +174,29 @@ public enum DailyWidgetCommand {
     /// 自行结束），intent 不被无限期堵住。
     static func withTimeout<T>(seconds: Double,
                                _ operation: @escaping () async -> T) async -> T? {
-        await withTaskGroup(of: T?.self) { group in
-            group.addTask { await operation() }
-            group.addTask {
-                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                return nil
+        await withCheckedContinuation { (cont: CheckedContinuation<T?, Never>) in
+            let box = DailyTimeoutBox()
+            Task {
+                let value = await operation()
+                if box.claim() { cont.resume(returning: value) }
             }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                if box.claim() { cont.resume(returning: nil) }
+            }
         }
+    }
+}
+
+private final class DailyTimeoutBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if done { return false }
+        done = true
+        return true
     }
 }
 

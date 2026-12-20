@@ -95,9 +95,9 @@ enum DailyWidgetShared {
             if !trailingReloadScheduled {
                 trailingReloadScheduled = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-                    trailingReloadScheduled = false
-                    lastReloadStamp = 0
-                    reloadWidget()
+                    DailyWidgetShared.trailingReloadScheduled = false
+                    DailyWidgetShared.lastReloadStamp = 0
+                    DailyWidgetShared.reloadWidget()
                 }
             }
             return

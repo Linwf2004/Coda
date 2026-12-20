@@ -9,10 +9,10 @@ import Foundation
 // action: playDaily（播该平台日推队列第 index 首）/ next / previous / toggle
 
 @MainActor
-enum DailyWidgetCommand {
+public enum DailyWidgetCommand {
     private static var observing = false
 
-    static func startObserving() {
+    public static func startObserving() {
         guard !observing else { return }
         observing = true
         CFNotificationCenterAddObserver(
@@ -24,7 +24,7 @@ enum DailyWidgetCommand {
         handlePending()
     }
 
-    static func handlePending() {
+    public static func handlePending() {
         guard let container = DailyWidgetShared.containerURL,
               let text = try? String(contentsOf: container.appendingPathComponent("daily-command.txt"), encoding: .utf8)
         else { return }
@@ -32,7 +32,7 @@ enum DailyWidgetCommand {
         guard parts.count >= 2, let stamp = Double(parts[0]) else { return }
         let defaults = DailyWidgetShared.defaults
         let handled = defaults?.double(forKey: "dailyWidget.handledCommandStamp") ?? 0
-        guard stamp > handled, Date().timeIntervalSince1970 - stamp < 60 else { return }
+        guard stamp > handled, Date().timeIntervalSince1970 - stamp < 180 else { clearPending(); return }
         defaults?.set(stamp, forKey: "dailyWidget.handledCommandStamp")
         let action = parts[1]
         let providerRaw = parts.count > 2 ? parts[2] : ""
@@ -40,7 +40,13 @@ enum DailyWidgetCommand {
         Task { await execute(action: action, providerRaw: providerRaw, index: index) }
     }
 
+    private static func clearPending() {
+        DailyWidgetShared.defaults?.removeObject(forKey: "dailyWidget.pendingPlayStamp")
+        DailyWidgetShared.reloadWidget()
+    }
+
     private static func execute(action: String, providerRaw: String, index: Int) async {
+        defer { clearPending() }
         switch action {
         case "next":
             PlayerService.shared.next()
@@ -49,15 +55,30 @@ enum DailyWidgetCommand {
         case "toggle":
             PlayerService.shared.togglePlayPause()
         case "playDaily":
-            guard let provider = MusicProvider(rawValue: providerRaw)
-                    ?? AggregateMode.shared.providers.first else { return }
-            let daily = try? await MusicProviderContext.scope(provider) {
-                try await MusicLibrary.dailyRecommendSongs()
+            // 冷启动时插件/账号可能还没 bootstrap 完，日推拉取会空/失败：
+            // 重试最多约 30 秒，等就绪后再播，而不是一次失败就丢命令。
+            if !AccountStore.shared.isBootstrapped { await AccountStore.shared.bootstrap() }
+            var daily: [Track]?
+            var provider: MusicProvider?
+            for attempt in 0..<10 {
+                provider = MusicProvider(rawValue: providerRaw)
+                    ?? AggregateMode.shared.providers.first
+                if let provider {
+                    daily = try? await MusicProviderContext.scope(provider) {
+                        try await MusicLibrary.dailyRecommendSongs()
+                    }
+                    if let daily, !daily.isEmpty { break }
+                }
+                if attempt < 9 { try? await Task.sleep(nanoseconds: 3_000_000_000) }
             }
-            guard let daily, !daily.isEmpty else { return }
+            guard let provider, let daily, !daily.isEmpty else {
+                DailyWidgetShared.defaults?.set(false, forKey: "playing")
+                return
+            }
             let track = daily[min(max(index, 0), daily.count - 1)]
             PlayerService.shared.play(tracks: daily, source: .daily, startAt: track, context: .daily)
             DailyWidgetShared.defaults?.set(index, forKey: "dailyWidget.queueIndex.\(provider.rawValue)")
+            DailyWidgetShared.defaults?.set(true, forKey: "playing")
             DailyWidgetShared.reloadWidget()
         default:
             break

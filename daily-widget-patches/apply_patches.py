@@ -36,6 +36,7 @@ edit(zhay / "Sources/Coda/Features/IOSMainWindow.swift", [
                 await DownloadManager.shared.start()
                 await account.bootstrap()""",
      """            .task {
+                DailyWidgetCommand.startObserving()
                 await DownloadManager.shared.start()
                 await account.bootstrap()
                 WidgetDailyExporter.shared.refreshIfNeeded()"""),
@@ -50,7 +51,7 @@ assert anchor in s
 idx = s.index(anchor)
 end = s.index("\n            }\n", idx) + len("\n            }\n")
 inject = """            .onChange(of: scenePhase) { phase in
-                if phase == .active { WidgetDailyExporter.shared.refreshIfNeeded() }
+                if phase == .active { DailyWidgetCommand.handlePending(); WidgetDailyExporter.shared.refreshIfNeeded() }
             }
             .onOpenURL { url in
                 Task { await DailyWidgetDeepLink.handle(url, openDestination: openDestination) }
@@ -59,6 +60,16 @@ inject = """            .onChange(of: scenePhase) { phase in
 s = s[:end] + inject + s[end:]
 (zhay / "Sources/Coda/Features/IOSMainWindow.swift").write_text(s)
 print("patched IOSMainWindow scenePhase/onOpenURL")
+
+# Cold-start background launch: observe widget commands in didFinishLaunching,
+# before any SwiftUI scene/task, so AudioPlaybackIntent background play works
+# without opening the UI.
+app_files = list(zhay.glob("Sources/**/CodaIOSApp.swift"))
+assert app_files, "CodaIOSApp.swift not found"
+edit(app_files[0], [
+    ("        RunLog.recordLaunch()",
+     "        RunLog.recordLaunch()\n        DailyWidgetCommand.startObserving()"),
+])
 
 # Settings entry
 edit(zhay / "Sources/Coda/Features/Pages/SettingsView.swift", [

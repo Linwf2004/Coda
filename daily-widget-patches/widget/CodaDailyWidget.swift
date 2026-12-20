@@ -67,13 +67,17 @@ struct DailyEntry:TimelineEntry{
  let playlistCover:UIImage?
  let queueIndex:Int
  let layout:String; let tapAction:String
- let playing:Bool; let nowTitle:String; let nowArtist:String
+ let playing:Bool; let nowTitle:String; let nowArtist:String; let pending:Bool
 }
 
 // MARK: - Intents
 
 func dailyWriteCommand(_ action:String,provider:String,index:Int){
  let stamp=Date().timeIntervalSince1970
+ let d=UserDefaults(suiteName:groupID)
+ // 防抖：0.8 秒内重复点按只发一条，避免命令堆积卡死。
+ if stamp-(d?.double(forKey:"dailyWidget.lastCommandStamp") ?? 0) < 0.8 { return }
+ d?.set(stamp,forKey:"dailyWidget.lastCommandStamp")
  if let dir=FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:groupID){
   try? "\(stamp) \(action) \(provider) \(index)".write(
    to:dir.appendingPathComponent("daily-command.txt"),atomically:true,encoding:.utf8)
@@ -98,24 +102,49 @@ struct SwitchPlatformIntent:AppIntent{
  }
 }
 
-// 未播放时点播放：打开 App 并播日推队列（openAppWhenRun 系统打开宿主，
-// 命令文件由主 App 启动/前台时消费，不走 URL scheme 不弹窗）。
-struct DailyPlayIntent:AppIntent{
+// 未播放时点播放：AudioPlaybackIntent 后台执行，不打开界面直接出声。
+// 系统为音频 intent 后台拉起宿主进程，命令文件由主 App 启动回调消费。
+struct DailyPlayIntent:AudioPlaybackIntent{
  static var title:LocalizedStringResource="播放每日推荐"
  static var isDiscoverable=false
- static var openAppWhenRun:Bool=true
+ static var openAppWhenRun:Bool=false
  @Parameter(title:"平台") var providerID:String
  @Parameter(title:"位置") var index:Int
  init(){ providerID=""; index=0 }
  init(providerID:String,index:Int){ self.providerID=providerID; self.index=index }
  func perform()async throws->some IntentResult{
+  // 乐观反馈：先让小组件显示加载态，冷启动慢也不像没反应；主 App 执行完清除。
+  let d=UserDefaults(suiteName:groupID)
+  d?.set(Date().timeIntervalSince1970,forKey:"dailyWidget.pendingPlayStamp"); d?.synchronize()
   dailyWriteCommand("playDaily",provider:providerID,index:index)
+  WidgetCenter.shared.reloadTimelines(ofKind:"CodaDailyWidget")
+  // 冷启动等宿主后台初始化播起来（最多约 10 秒），避免 intent 立即结束
+  // 系统把刚拉起的宿主进程回收；已在播放则立刻返回。
+  for _ in 0..<20{
+   if d?.bool(forKey:"playing") == true{ break }
+   try? await Task.sleep(nanoseconds:500_000_000)
+  }
+  WidgetCenter.shared.reloadTimelines(ofKind:"CodaDailyWidget")
   return .result()
  }
 }
 
 // 上一首/下一首：播放中发命令控制当前播放；未播放只挪日推队列位置。
-struct DailyStepIntent:AppIntent{
+struct DailyPauseIntent:AudioPlaybackIntent{
+ static var title:LocalizedStringResource="暂停"
+ static var isDiscoverable=false
+ static var openAppWhenRun:Bool=false
+ init(){}
+ func perform()async throws->some IntentResult{
+  let d=UserDefaults(suiteName:groupID)
+  d?.set(false,forKey:"playing"); d?.synchronize()
+  dailyWriteCommand("toggle",provider:"",index:0)
+  WidgetCenter.shared.reloadTimelines(ofKind:"CodaDailyWidget")
+  return .result()
+ }
+}
+
+struct DailyStepIntent:AudioPlaybackIntent{
  static var title:LocalizedStringResource="每日推荐切歌"
  static var isDiscoverable=false
  static var openAppWhenRun:Bool=false
@@ -167,7 +196,7 @@ struct DailyProvider:TimelineProvider{
  func emptyEntry(_ date:Date,layout:String,tapAction:String)->DailyEntry{
   DailyEntry(date:date,hasData:false,fileDate:"",isStale:false,platforms:[],
              selectedID:"",selectedName:"",selectedIndex:0,tracks:[],playlistCover:nil,
-             queueIndex:0,layout:layout,tapAction:tapAction,playing:false,nowTitle:"",nowArtist:"")
+             queueIndex:0,layout:layout,tapAction:tapAction,playing:false,nowTitle:"",nowArtist:"",pending:false)
  }
  func load(_ date:Date)->DailyEntry{
   let d=UserDefaults(suiteName:groupID)
@@ -187,7 +216,7 @@ struct DailyProvider:TimelineProvider{
    var e=emptyEntry(date,layout:layout,tapAction:tapAction)
    e=DailyEntry(date:date,hasData:false,fileDate:file.date,isStale:file.date != todayString(date),
                 platforms:[],selectedID:"",selectedName:"",selectedIndex:0,tracks:[],playlistCover:nil,
-                queueIndex:0,layout:layout,tapAction:tapAction,playing:playing,nowTitle:nowTitle,nowArtist:nowArtist)
+                queueIndex:0,layout:layout,tapAction:tapAction,playing:playing,nowTitle:nowTitle,nowArtist:nowArtist,pending:false)
    return e
   }
   let wanted=[d?.string(forKey:"dailyWidget.selectedProvider"),
@@ -209,7 +238,8 @@ struct DailyProvider:TimelineProvider{
                     selectedID:selected.id.value,selectedName:selected.name,selectedIndex:selIdx,
                     tracks:tracks,playlistCover:loadCover(selected.playlistCoverFile),
                     queueIndex:q,layout:layout,tapAction:tapAction,
-                    playing:playing,nowTitle:nowTitle,nowArtist:nowArtist)
+                    playing:playing,nowTitle:nowTitle,nowArtist:nowArtist,
+                    pending:(d?.double(forKey:"dailyWidget.pendingPlayStamp") ?? 0) > Date().timeIntervalSince1970-25)
  }
  func placeholder(in context:Context)->DailyEntry{
   DailyEntry(date:Date(),hasData:true,fileDate:"",isStale:false,
@@ -217,7 +247,7 @@ struct DailyProvider:TimelineProvider{
              selectedID:"",selectedName:"每日推荐",selectedIndex:0,
              tracks:[DailyTrackItem(id:"0",name:"每日推荐歌曲",artist:"Coda",cover:nil,lyric:"")],
              playlistCover:nil,queueIndex:0,layout:"player",tapAction:"play",
-             playing:false,nowTitle:"",nowArtist:"")
+             playing:false,nowTitle:"",nowArtist:"",pending:false)
  }
  func getSnapshot(in context:Context,completion:@escaping(DailyEntry)->Void){ completion(load(Date())) }
  func getTimeline(in context:Context,completion:@escaping(Timeline<DailyEntry>)->Void){
@@ -364,8 +394,10 @@ struct DailyWidgetView:View{
    Button(intent:DailyStepIntent(delta:-1,providerID:entry.selectedID,total:entry.tracks.count)){
     glassButton("backward.fill",size:36,iconSize:14)
    }.buttonStyle(.plain)
-   if entry.playing{
-    Button(intent:TogglePlayIntent()){ glassButton("pause.fill",size:46,iconSize:18) }.buttonStyle(.plain)
+   if entry.pending && !entry.playing{
+    glassButton("hourglass",size:46,iconSize:18).opacity(0.7)
+   }else if entry.playing{
+    Button(intent:DailyPauseIntent()){ glassButton("pause.fill",size:46,iconSize:18) }.buttonStyle(.plain)
    }else{
     Button(intent:DailyPlayIntent(providerID:entry.selectedID,index:entry.queueIndex)){
      glassButton("play.fill",size:46,iconSize:18)

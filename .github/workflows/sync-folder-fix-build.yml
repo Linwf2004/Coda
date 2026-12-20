@@ -39,25 +39,13 @@ jobs:
           tar xzf "$RUNNER_TEMP/src.tgz" -C "$RUNNER_TEMP/src" --strip-components=1
           cd "$RUNNER_TEMP/src"
           python3 - <<'PY'
-          import pathlib
+          import pathlib, re
           p = pathlib.Path("Sources/Coda/Features/Sync/SyncSettingsSection.swift")
           s = p.read_text()
-          old = """        // Multiple selection on iOS, as for sources and plugins: re-signed
-          // installs can leave a single-selection picker unresponsive. Never
-          // `asCopy`: sync needs the folder itself, not a copy of it.
-          #if os(iOS)
-          let allowsMultipleSelection = true
-          #else
-          let allowsMultipleSelection = false
-          #endif"""
-          new = """        // Single selection for folders: in multiple-selection mode the
-          // picker requires checking items, but folders navigate instead of
-          // checking and files are not selectable, so Open never responds.
-          // Never `asCopy`: sync needs the folder itself, not a copy of it.
-          let allowsMultipleSelection = false"""
-          assert old in s, "patch target not found"
-          p.write_text(s.replace(old, new))
-          print("patched SyncSettingsSection.swift")
+          s2, n = re.subn(r"let allowsMultipleSelection = true", "let allowsMultipleSelection = false", s)
+          assert n == 1, f"replacements={n}"
+          p.write_text(s2)
+          print("patched")
           PY
           grep -A3 "Single selection" Sources/Coda/Features/Sync/SyncSettingsSection.swift
 

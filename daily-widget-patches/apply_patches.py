@@ -19,9 +19,47 @@ for f in ["WidgetDailyExporter.swift", "DailyWidgetSettingsSection.swift", "Dail
     shutil.copy(patches / "mainapp" / f, dest / f)
     print("copied", f)
 
-# iCloud folder picker fix (single selection)
-edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift",
-     [("let allowsMultipleSelection = true", "let allowsMultipleSelection = false")])
+# iCloud folder picker fix: single-selection folder picker is unresponsive
+# on re-signed installs (tap navigates, Open does nothing), and multiple
+# selection with [.folder] alone has nothing checkable. Allow items too:
+# user checks any file inside the sync folder (or the folder itself) and
+# taps Open; a picked file connects its parent directory. Plus on-screen
+# diagnostic of the last pick/connect result for screenshots.
+edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
+    ("    @State private var connectionError: String?",
+     "    @State private var connectionError: String?\n    @State private var lastPickDiagnostic: String?"),
+    ("""            if let error = errorMessage {
+                Text(error).font(Theme.Typography.caption).foregroundStyle(.red)
+            }""",
+     """            if let error = errorMessage {
+                Text(error).font(Theme.Typography.caption).foregroundStyle(.red)
+            }
+            if let lastPickDiagnostic {
+                Text(lastPickDiagnostic).font(Theme.Typography.caption).foregroundStyle(.secondary)
+            }"""),
+    ("        fileImporter.present([.folder], allowsMultipleSelection: allowsMultipleSelection) { result in",
+     "        lastPickDiagnostic = \"已打开选择器：进入同步文件夹，勾选里面任意一个文件（或文件夹本身），点右上角打开\"\n        fileImporter.present([.folder, .item], allowsMultipleSelection: allowsMultipleSelection) { result in"),
+    ("""            case .success(let directories):
+                guard let directory = directories.first else { return }""",
+     """            case .success(let directories):
+                lastPickDiagnostic = "选择回调：\(directories.map(\\.lastPathComponent).joined(separator: \", \"))"
+                guard let picked = directories.first else { return }
+                let isDirectory = (try? picked.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? picked.hasDirectoryPath
+                let directory = isDirectory ? picked : picked.deletingLastPathComponent()"""),
+    ("                Task { await sync.connect(to: directory) }",
+     """                lastPickDiagnostic = "正在连接：\(directory.lastPathComponent)"
+                Task {
+                    await sync.connect(to: directory)
+                    lastPickDiagnostic = sync.connected
+                        ? "已连接同步文件夹：\(sync.directoryName ?? directory.lastPathComponent)"
+                        : "连接失败：\(sync.errorMessage ?? \"未知错误\")"
+                }"""),
+    ("""            case .failure(let error):
+                if (error as? CocoaError)?.code != .userCancelled {""",
+     """            case .failure(let error):
+                lastPickDiagnostic = "选择失败：\(error.localizedDescription)"
+                if (error as? CocoaError)?.code != .userCancelled {"""),
+])
 
 # IOSMainWindow triggers + deep link
 edit(zhay / "Sources/Coda/Features/IOSMainWindow.swift", [

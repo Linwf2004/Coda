@@ -1,5 +1,4 @@
 import Foundation
-import Combine
 
 #if os(iOS)
 
@@ -12,7 +11,7 @@ import Combine
 @MainActor
 public enum DailyWidgetCommand {
     private static var observing = false
-    private static var cancellables: Set<AnyCancellable> = []
+    private static var pollTimer: Timer?
     private static var lastPublishedKey = ""
     private static var lastPlayDailyKey = ""
     private static var lastPlayDailyStamp: TimeInterval = 0
@@ -71,15 +70,12 @@ public enum DailyWidgetCommand {
             },
             "coda.daily.command" as CFString, nil, .deliverImmediately)
         handlePending()
-        // 订阅当前歌曲/播放状态：切歌、自动下一首、暂停恢复都同步到小组件。
-        PlayerService.shared.$currentTrack
-            .receive(on: DispatchQueue.main)
-            .sink { _ in Task { @MainActor in DailyWidgetCommand.publishNowPlaying(); DailyWidgetCommand.schedulePublishRetries() } }
-            .store(in: &cancellables)
-        PlayerService.shared.$isPlaying
-            .receive(on: DispatchQueue.main)
-            .sink { _ in Task { @MainActor in DailyWidgetCommand.publishNowPlaying() } }
-            .store(in: &cancellables)
+        // 轮询当前歌曲/播放状态（2 秒，变化检测，没变化不 reload）：
+        // 切歌、自动下一首、暂停恢复都同步到小组件，不依赖 Combine 订阅。
+        pollTimer?.invalidate()
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
+            Task { @MainActor in DailyWidgetCommand.publishNowPlaying() }
+        }
         publishNowPlaying()
     }
 

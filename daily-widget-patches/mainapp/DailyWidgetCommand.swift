@@ -149,7 +149,7 @@ public enum DailyWidgetCommand {
                             try await MusicLibrary.dailyRecommendSongs()
                         }
                     }
-                    if let fetched, let songs = fetched, !songs.isEmpty { daily = songs; break }
+                    if let songs = fetched ?? nil, !songs.isEmpty { daily = songs; break }
                 }
                 if attempt < 3 { try? await Task.sleep(nanoseconds: 1_500_000_000) }
             }

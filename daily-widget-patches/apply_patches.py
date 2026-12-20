@@ -89,7 +89,7 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
                     Button("进入法（备用）") { pickDirectorySingle() }
                     Button("取消", role: .cancel) { pendingEnable = false }
                 } message: {
-                    Text("勾选法：选择器里找到 iCloud Drive 里的 Coda 文件夹，不要点名字进入，点它左边的圆圈勾上（出现对勾），再点右上角「打开/完成」。\n进入法：点 Coda 文件夹进入里面，再点右上角「打开/完成」选当前文件夹。\n选上后同步开关自动打开。")
+                    Text("勾选法：选择器里找到 iCloud Drive 里的 Coda 文件夹，不要点名字进入，点它左边的圆圈勾上（出现对勾），再点右上角「打开/完成」。\\n进入法：点 Coda 文件夹进入里面，再点右上角「打开/完成」选当前文件夹。\\n选上后同步开关自动打开。")
                 }"""),
     ("        fileImporter.present([.folder], allowsMultipleSelection: allowsMultipleSelection) { result in",
      "        lastPickDiagnostic = \"已打开选择器（勾选法）：不要点 Coda 文件夹名字进入，点它左边圆圈勾上，再点右上角「打开/完成」\"\n        fileImporter.present([.folder], asCopy: false, allowsMultipleSelection: allowsMultipleSelection) { result in"),

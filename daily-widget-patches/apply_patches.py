@@ -34,11 +34,13 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
      """            if let error = errorMessage {
                 Text(error).font(Theme.Typography.caption).foregroundStyle(.red)
             }
+            Text("选择方法：在上一级目录勾选同步文件夹左侧的圆圈（不要进入文件夹），再点右上角「打开」。空文件夹也可以；也可以进入文件夹勾选里面任意文件点「打开」。")
+                .font(Theme.Typography.caption).foregroundStyle(.secondary)
             if let lastPickDiagnostic {
                 Text(lastPickDiagnostic).font(Theme.Typography.caption).foregroundStyle(.secondary)
             }"""),
     ("        fileImporter.present([.folder], allowsMultipleSelection: allowsMultipleSelection) { result in",
-     "        lastPickDiagnostic = \"已打开选择器：进入同步文件夹，勾选里面任意一个文件（或文件夹本身），点右上角打开\"\n        fileImporter.present([.folder, .item], allowsMultipleSelection: allowsMultipleSelection) { result in"),
+     "        lastPickDiagnostic = \"已打开选择器：在上一级勾选文件夹左侧圆圈（不要进入），点右上角打开；空文件夹也可以\"\n        fileImporter.present([.folder, .item], allowsMultipleSelection: allowsMultipleSelection) { result in"),
     ("""            case .success(let directories):
                 guard let directory = directories.first else { return }""",
      """            case .success(let directories):
@@ -49,16 +51,42 @@ edit(zhay / "Sources/Coda/Features/Sync/SyncSettingsSection.swift", [
     ("                Task { await sync.connect(to: directory) }",
      """                lastPickDiagnostic = "正在连接：\(directory.lastPathComponent)"
                 Task {
-                    await sync.connect(to: directory)
-                    lastPickDiagnostic = sync.connected
-                        ? "已连接同步文件夹：\(sync.directoryName ?? directory.lastPathComponent)"
-                        : "连接失败：\(sync.errorMessage ?? \"未知错误\")"
+                    let connectTask = Task { await sync.connect(to: directory) }
+                    Task {
+                        try? await Task.sleep(for: .seconds(30))
+                        if !sync.connected {
+                            lastPickDiagnostic = "连接超时（30秒）：请确认文件夹在 iCloud Drive 且网络正常，诊断：\(sync.errorMessage ?? \"无错误信息\")"
+                        }
+                    }
+                    await connectTask.value
+                    if sync.connected {
+                        lastPickDiagnostic = "已连接同步文件夹：\(sync.directoryName ?? directory.lastPathComponent)"
+                    } else if lastPickDiagnostic?.contains("超时") != true {
+                        lastPickDiagnostic = "连接失败：\(sync.errorMessage ?? \"未知错误\")"
+                    }
                 }"""),
     ("""            case .failure(let error):
                 if (error as? CocoaError)?.code != .userCancelled {""",
      """            case .failure(let error):
                 lastPickDiagnostic = "选择失败：\(error.localizedDescription)"
                 if (error as? CocoaError)?.code != .userCancelled {"""),
+])
+
+# FilePicker: cancellation must reach completion (diagnostic), and a
+# watchdog dismisses a picker stuck spinning (iCloud loading) after 180s.
+edit(zhay / "Sources/Coda/Features/Shared/FilePicker.swift", [
+    ("            if let urls { self.finish(.success(urls)) } else { self.request = nil }",
+     "            if let urls { self.finish(.success(urls)) } else { self.finish(.failure(CocoaError(.userCancelled))) }"),
+    ("        pickerDelegate = delegate",
+     """        pickerDelegate = delegate
+        Task { @MainActor [weak picker] in
+            try? await Task.sleep(for: .seconds(180))
+            if let picker, picker.presentingViewController != nil, self.request != nil {
+                picker.dismiss(animated: true)
+                self.pickerDelegate = nil
+                self.finish(.failure(CocoaError(.fileReadUnknown)))
+            }
+        }"""),
 ])
 
 # IOSMainWindow triggers + deep link

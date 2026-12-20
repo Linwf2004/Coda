@@ -224,7 +224,7 @@ struct DailyProvider:TimelineProvider{
   var selected=visible[0]
   for w in wanted{ if let hit=visible.first(where:{$0.id.value == w}){ selected=hit; break } }
   let selIdx=visible.firstIndex(where:{$0.id.value == selected.id.value}) ?? 0
-  let tracks=selected.tracks.prefix(10).map{
+  let tracks=selected.tracks.map{
    DailyTrackItem(id:$0.id.value,name:$0.name,artist:$0.artist,cover:loadCover($0.coverFile),lyric:$0.lyric)
   }
   let qRaw=d?.integer(forKey:"dailyWidget.queueIndex.\(selected.id.value)") ?? 0

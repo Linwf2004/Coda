@@ -195,7 +195,7 @@ final class WidgetDailyExporter {
                 }
             }
             for await (provider, tracks, cover) in group {
-                if let tracks, !tracks.isEmpty { fetched[provider] = Array(tracks.prefix(10)) }
+                if let tracks, !tracks.isEmpty { fetched[provider] = tracks }
                 if let cover, !cover.isEmpty { playlistCovers[provider] = cover }
             }
         }
@@ -214,10 +214,12 @@ final class WidgetDailyExporter {
         for provider in providers {
             guard let tracks = fetched[provider] else { continue }
             var entries: [DailyWidgetPayload.TrackEntry] = []
-            for track in tracks {
-                let coverFile = await downloadCover(for: track, provider: provider, into: coversDir)
+            for (offset, track) in tracks.enumerated() {
+                // 完整日推全部导出；封面只存第一首（小组件主体用歌单封面），
+                // 歌词只取前 10 首首句，控制 JSON 体积与导出耗时。
+                let coverFile = offset == 0 ? await downloadCover(for: track, provider: provider, into: coversDir) : ""
                 if !coverFile.isEmpty { usedCoverFiles.insert(coverFile) }
-                let lyric = await firstLyricLine(for: track, provider: provider)
+                let lyric = offset < 10 ? await firstLyricLine(for: track, provider: provider) : "" 
                 entries.append(.init(id: track.id, name: track.name,
                                      artist: track.artistNames, coverFile: coverFile, lyric: lyric))
             }

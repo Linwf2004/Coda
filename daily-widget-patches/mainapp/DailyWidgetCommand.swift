@@ -169,7 +169,7 @@ public enum DailyWidgetCommand {
     /// 超时兜底：operation 超过 seconds 还没回来就放弃等待（后台任务
     /// 自行结束），intent 不被无限期堵住。
     static func withTimeout<T>(seconds: Double,
-                               _ operation: @escaping () async -> T) async -> T? {
+                               _ operation: @MainActor @escaping () async -> T) async -> T? {
         await withCheckedContinuation { (cont: CheckedContinuation<T?, Never>) in
             let box = DailyTimeoutBox()
             Task {

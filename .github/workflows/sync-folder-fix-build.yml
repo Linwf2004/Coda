@@ -23,6 +23,8 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     steps:
+      - uses: actions/checkout@v4
+
       - name: Check pinned Xcode
         run: |
           [ -d "$DEVELOPER_DIR" ] || { echo "Pinned Xcode not on this runner: $DEVELOPER_DIR" >&2; ls /Applications | grep -i xcode >&2; exit 1; }
@@ -30,8 +32,10 @@ jobs:
 
       - name: Download zhay1 Coda-Public v0.1.702 source and patch folder picker
         run: |
-          curl -sL https://codeload.github.com/zhay1/Coda-Public/tar.gz/refs/tags/v0.1.702 -o "$RUNNER_TEMP/src.tgz"
+          set -x
+          curl -fL --retry 3 https://codeload.github.com/zhay1/Coda-Public/tar.gz/refs/tags/v0.1.702 -o "$RUNNER_TEMP/src.tgz"
           mkdir -p "$RUNNER_TEMP/src"
+          ls -lh "$RUNNER_TEMP/src.tgz"
           tar xzf "$RUNNER_TEMP/src.tgz" -C "$RUNNER_TEMP/src" --strip-components=1
           cd "$RUNNER_TEMP/src"
           python3 - <<'PY'

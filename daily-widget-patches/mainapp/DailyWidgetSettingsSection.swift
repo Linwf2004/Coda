@@ -38,7 +38,7 @@ struct DailyWidgetSettingsSection: View {
     @State private var hiddenProviders: Set<String> =
         Set(DailyWidgetShared.defaults?.stringArray(forKey: DailyWidgetShared.Key.hiddenProviders) ?? [])
     @State private var layout: String =
-        DailyWidgetShared.defaults?.string(forKey: DailyWidgetShared.Key.layout) ?? "list4"
+        DailyWidgetShared.defaults?.string(forKey: DailyWidgetShared.Key.layout) ?? "player"
     @State private var tapAction: String =
         DailyWidgetShared.defaults?.string(forKey: DailyWidgetShared.Key.tapAction) ?? "play"
 
@@ -83,6 +83,7 @@ struct DailyWidgetSettingsSection: View {
 
         Section {
             Picker("中号布局", selection: $layout) {
+                Text("播放器").tag("player")
                 Text("列表 · 3 首").tag("list3")
                 Text("列表 · 4 首").tag("list4")
                 Text("列表 · 5 首").tag("list5")

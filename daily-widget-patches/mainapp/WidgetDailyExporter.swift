@@ -64,7 +64,7 @@ enum DailyWidgetShared {
         static let defaultProvider = "dailyWidget.defaultProvider"
         /// [String]，不在小组件里显示的平台 rawValue。
         static let hiddenProviders = "dailyWidget.hiddenProviders"
-        /// String："list3" / "list4" / "list5" / "grid"（中号布局）。
+        /// String："player"（默认）/ "list3" / "list4" / "list5" / "grid"。
         static let layout = "dailyWidget.layout"
         /// String："play"（点歌直接播放）/ "open"（只打开日推页）。
         static let tapAction = "dailyWidget.tapAction"
@@ -114,6 +114,7 @@ private struct DailyWidgetPayload: Codable {
     struct Platform: Codable {
         let id: String
         let name: String
+        let playlistCoverFile: String
         let tracks: [TrackEntry]
     }
     struct TrackEntry: Codable {
@@ -121,6 +122,7 @@ private struct DailyWidgetPayload: Codable {
         let name: String
         let artist: String
         let coverFile: String
+        let lyric: String
     }
     let date: String
     let platforms: [Platform]
@@ -137,6 +139,7 @@ final class WidgetDailyExporter {
 
     /// 进前台 / 启动后调用：今天已导出过且平台集合没变就不重复拉。
     func refreshIfNeeded() {
+        DailyWidgetCommand.startObserving()
         Task { await export(force: false) }
     }
 
@@ -179,17 +182,21 @@ final class WidgetDailyExporter {
         // 各平台并行拉，单个失败不拖垮其他平台（与 AggregateHomeModel.load 同思路）。
         // MusicLibrary 是 @MainActor，scope 是 TaskLocal，并行任务各自带上下文。
         var fetched: [MusicProvider: [Track]] = [:]
-        await withTaskGroup(of: (MusicProvider, [Track]?).self) { group in
+        var playlistCovers: [MusicProvider: String] = [:]
+        await withTaskGroup(of: (MusicProvider, [Track]?, String?).self) { group in
             for provider in providers {
                 group.addTask { @MainActor in
-                    let tracks = try? await MusicProviderContext.scope(provider) {
-                        try await MusicLibrary.dailyRecommendSongs()
+                    let result = try? await MusicProviderContext.scope(provider) { () async throws -> ([Track], String?) in
+                        async let songs = MusicLibrary.dailyRecommendSongs()
+                        let playlists = try? await MusicLibrary.recommendResource()
+                        return (try await songs, playlists?.first?.coverURL)
                     }
-                    return (provider, tracks)
+                    return (provider, result?.0, result?.1)
                 }
             }
-            for await (provider, tracks) in group {
+            for await (provider, tracks, cover) in group {
                 if let tracks, !tracks.isEmpty { fetched[provider] = Array(tracks.prefix(10)) }
+                if let cover, !cover.isEmpty { playlistCovers[provider] = cover }
             }
         }
 
@@ -210,10 +217,18 @@ final class WidgetDailyExporter {
             for track in tracks {
                 let coverFile = await downloadCover(for: track, provider: provider, into: coversDir)
                 if !coverFile.isEmpty { usedCoverFiles.insert(coverFile) }
+                let lyric = await firstLyricLine(for: track, provider: provider)
                 entries.append(.init(id: track.id, name: track.name,
-                                     artist: track.artistNames, coverFile: coverFile))
+                                     artist: track.artistNames, coverFile: coverFile, lyric: lyric))
             }
-            platforms.append(.init(id: provider.rawValue, name: provider.name, tracks: entries))
+            var playlistCoverFile = ""
+            if let cover = playlistCovers[provider] {
+                playlistCoverFile = await downloadCover(urlString: cover, fileName: "\(provider.rawValue)-daily-playlist-\(today).jpg", into: coversDir)
+            }
+            if playlistCoverFile.isEmpty { playlistCoverFile = entries.first?.coverFile ?? "" }
+            if !playlistCoverFile.isEmpty { usedCoverFiles.insert(playlistCoverFile) }
+            platforms.append(.init(id: provider.rawValue, name: provider.name,
+                                   playlistCoverFile: playlistCoverFile, tracks: entries))
         }
 
         let payload = DailyWidgetPayload(date: today, platforms: platforms)
@@ -240,11 +255,30 @@ final class WidgetDailyExporter {
         RunLog.info(.app, "小组件日推已导出：\(platforms.count) 个平台，\(today)")
     }
 
+    private func firstLyricLine(for track: Track, provider: MusicProvider) async -> String {
+        let response = try? await MusicProviderContext.scope(provider) {
+            try await MusicLibrary.lyric(id: track.id)
+        }
+        guard let text = response?.lrc?.lyric ?? response?.yrc?.lyric else { return "" }
+        for raw in text.split(separator: "\n") {
+            var line = String(raw)
+            while let close = line.firstIndex(of: "]"), line.hasPrefix("[") {
+                line = String(line[line.index(after: close)...])
+            }
+            line = line.trimmingCharacters(in: .whitespaces)
+            if !line.isEmpty, !line.contains("作词"), !line.contains("作曲") { return line }
+        }
+        return ""
+    }
+
     /// 下载小图封面（160px）存进共享容器，返回文件名；失败返回空字符串。
     private func downloadCover(for track: Track, provider: MusicProvider, into directory: URL) async -> String {
-        guard let picUrl = track.album.picUrl, !picUrl.isEmpty,
-              let url = picUrl.resizedImageURL(160) ?? URL(string: picUrl) else { return "" }
-        let fileName = "\(provider.rawValue)-\(track.id).jpg"
+        guard let picUrl = track.album.picUrl, !picUrl.isEmpty else { return "" }
+        return await downloadCover(urlString: picUrl, fileName: "\(provider.rawValue)-\(track.id).jpg", into: directory)
+    }
+
+    private func downloadCover(urlString: String, fileName: String, into directory: URL) async -> String {
+        guard let url = urlString.resizedImageURL(320) ?? URL(string: urlString) else { return "" }
         let destination = directory.appendingPathComponent(fileName)
         // 同一首歌同一天重复导出时不重复下载。
         if FileManager.default.fileExists(atPath: destination.path) { return fileName }

@@ -15,7 +15,7 @@ def edit(path, pairs):
 # --- main app: new files ---
 dest = zhay / "Sources/Coda/Features/Widget"
 dest.mkdir(parents=True, exist_ok=True)
-for f in ["WidgetDailyExporter.swift", "DailyWidgetSettingsSection.swift", "DailyWidgetDeepLink.swift"]:
+for f in ["WidgetDailyExporter.swift", "DailyWidgetSettingsSection.swift", "DailyWidgetDeepLink.swift", "DailyWidgetCommand.swift"]:
     shutil.copy(patches / "mainapp" / f, dest / f)
     print("copied", f)
 
